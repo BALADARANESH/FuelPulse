@@ -1,0 +1,142 @@
+import { useState } from 'react'
+import { User, Mail, Lock, ArrowRight, AlertCircle } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
+import toast from 'react-hot-toast'
+
+const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
+  const { initiateRegistration } = useAuth()
+  const [displayName, setDisplayName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setError('')
+
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
+
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.')
+      return
+    }
+
+    setLoading(true)
+    try {
+      const { code, email: targetEmail } = await initiateRegistration(email, password, displayName)
+      toast.success(`Verification code sent to ${targetEmail}!`)
+      onCodeSent({ email: targetEmail, code })
+    } catch (err) {
+      console.error(err)
+      setError(err.message || 'Failed to initiate registration.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {error && (
+        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div>
+        <label className="label">Full Name</label>
+        <div className="relative">
+          <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            required
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder="e.g. Baladaranesh C S"
+            className="input-field pl-10"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="label">Email Address</label>
+        <div className="relative">
+          <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="driver@fuelpulse.in"
+            className="input-field pl-10"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="label">Password</label>
+        <div className="relative">
+          <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="At least 6 characters"
+            className="input-field pl-10"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="label">Confirm Password</label>
+        <div className="relative">
+          <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="password"
+            required
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Repeat password"
+            className="input-field pl-10"
+          />
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        disabled={loading}
+        className="btn-primary w-full mt-2"
+      >
+        {loading ? (
+          'Sending Verification Code...'
+        ) : (
+          <>
+            <span>Send Verification Code</span>
+            <ArrowRight className="w-4 h-4" />
+          </>
+        )}
+      </button>
+
+      <div className="text-center pt-2">
+        <p className="text-xs text-slate-400">
+          Already have an account?{' '}
+          <button
+            type="button"
+            onClick={onSwitchToLogin}
+            className="text-electric-400 hover:underline font-semibold"
+          >
+            Sign in
+          </button>
+        </p>
+      </div>
+    </form>
+  )
+}
+
+export default RegisterForm

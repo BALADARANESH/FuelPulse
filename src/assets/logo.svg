@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" fill="none">
+  <!-- Defs for gradients and filters -->
+  <defs>
+    <!-- Fuel drop gradient: crimson red to warm coral -->
+    <linearGradient id="dropGrad" x1="120" y1="30" x2="120" y2="105" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d90429"/>
+      <stop offset="50%" stop-color="#ef233c"/>
+      <stop offset="100%" stop-color="#ff758f"/>
+    </linearGradient>
+    <linearGradient id="nozzleGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e63946"/>
+      <stop offset="100%" stop-color="#d90429"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Left Nozzle -->
+  <g stroke="url(#nozzleGrad)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- Nozzle body and handle -->
+    <path d="M78 28 L60 48 L65 54 L80 38" />
+    <path d="M60 48 L68 60 L62 66" />
+    <!-- Hose looping down -->
+    <path d="M58 56 C52 70 52 105 60 115 C66 122 75 120 76 110 L76 75" />
+  </g>
+
+  <!-- Right Nozzle (Mirrored) -->
+  <g stroke="url(#nozzleGrad)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M162 28 L180 48 L175 54 L160 38" />
+    <path d="M180 48 L172 60 L178 66" />
+    <path d="M182 56 C188 70 188 105 180 115 C174 122 165 120 164 110 L164 75" />
+  </g>
+
+  <!-- Central Fuel Dispenser Body (Deep Navy) -->
+  <path d="M82 22 
+           C82 16 88 12 95 12 
+           L145 12 
+           C152 12 158 16 158 22 
+           L158 125 
+           L172 125 
+           C176 125 178 128 178 132 
+           L178 140 
+           C178 144 175 146 170 146 
+           L70 146 
+           C65 146 62 144 62 140 
+           L62 132 
+           C62 128 64 125 68 125 
+           L82 125 Z" 
+        fill="#1a2530" />
+
+  <!-- Inner Teardrop Frame (White background) -->
+  <path d="M120 16 
+           C120 16 88 56 88 84 
+           C88 102 102 116 120 116 
+           C138 116 152 102 152 84 
+           C152 56 120 16 120 16 Z" 
+        fill="#ffffff" />
+
+  <!-- Fuel Drop inside Teardrop Frame (Red to Coral Gradient) -->
+  <path d="M120 28 
+           C120 28 94 62 94 84 
+           C94 99 106 110 120 110 
+           C134 110 146 99 146 84 
+           C146 62 120 28 120 28 Z" 
+        fill="url(#dropGrad)" />
+
+  <!-- Inner Drop Glow Reflection -->
+  <path d="M120 40 
+           C120 40 106 65 106 82 
+           C106 91 112 98 120 98 
+           C116 95 112 88 112 80 
+           C112 68 120 50 120 40 Z" 
+        fill="#ffffff" opacity="0.4" />
+
+  <!-- Wordmark "FUELPULSE" in Bold Slab Sans -->
+  <text x="120" y="180" 
+        text-anchor="middle" 
+        font-family="'Inter', 'Arial Black', -apple-system, sans-serif" 
+        font-size="28" 
+        font-weight="900" 
+        letter-spacing="5" 
+        fill="#1a2530" 
+        class="logo-text">FUELPULSE</text>
+</svg>

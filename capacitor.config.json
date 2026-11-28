@@ -1,0 +1,9 @@
+{
+  "appId": "com.fuelpulse.app",
+  "appName": "FuelPulse",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

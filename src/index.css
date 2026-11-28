@@ -1,0 +1,162 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-primary: #0d151e;
+    --bg-surface: #17222d;
+    --bg-card: #22303e;
+    --border-color: #384959;
+    --text-primary: #f1f7fe;
+    --text-secondary: #88bdf2;
+    color-scheme: dark;
+  }
+
+  html.light {
+    --bg-primary: #f1f7fe;
+    --bg-surface: #ffffff;
+    --bg-card: #ffffff;
+    --border-color: #d1e2f2;
+    --text-primary: #17222d;
+    --text-secondary: #4f6479;
+    color-scheme: light;
+  }
+
+  body {
+    @apply antialiased min-h-screen transition-colors duration-200;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #384959;
+    border-radius: 3px;
+  }
+  html.light ::-webkit-scrollbar-thumb {
+    background: #bdddfc;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6a89a7;
+  }
+}
+
+@layer components {
+  /* Dynamic Cards */
+  .card {
+    @apply rounded-2xl p-4 lg:p-6 backdrop-blur-sm transition-all duration-200;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+  }
+
+  html.dark .card {
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  html.light .card {
+    box-shadow: 0 4px 20px rgba(106, 137, 167, 0.12);
+  }
+
+  .card-hover {
+    @apply hover:border-electric-400 hover:shadow-electric-400/10 hover:-translate-y-0.5;
+  }
+
+  /* Buttons */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-electric-600 hover:bg-electric-500 text-white font-semibold text-sm rounded-xl transition-all duration-200 shadow-lg shadow-electric-600/30 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 font-medium text-sm rounded-xl border transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  html.dark .btn-secondary {
+    @apply bg-storm-700/80 hover:bg-storm-600 text-slate-200 border-storm-600;
+  }
+
+  html.light .btn-secondary {
+    @apply bg-white hover:bg-storm-50 text-storm-700 border-storm-200 shadow-sm;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-fuel-500 hover:bg-fuel-600 text-white font-medium text-sm rounded-xl transition-all duration-200 shadow-lg shadow-fuel-500/25 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 px-3 py-2 font-medium text-sm rounded-xl transition-all duration-200 disabled:opacity-50;
+  }
+
+  html.dark .btn-ghost {
+    @apply text-slate-400 hover:text-white hover:bg-storm-700/60;
+  }
+
+  html.light .btn-ghost {
+    @apply text-storm-600 hover:text-storm-900 hover:bg-storm-100;
+  }
+
+  /* Inputs */
+  .input-field {
+    @apply w-full px-3.5 py-2.5 rounded-xl text-sm transition-colors disabled:opacity-50;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+  }
+
+  .input-field:focus {
+    @apply outline-none border-electric-400 ring-1 ring-electric-400;
+  }
+
+  .label {
+    @apply block text-xs font-semibold mb-1.5 uppercase tracking-wider;
+    color: var(--text-secondary);
+  }
+
+  .stat-value {
+    @apply text-2xl lg:text-3xl font-extrabold tracking-tight;
+    color: var(--text-primary);
+  }
+
+  .stat-label {
+    @apply text-xs font-medium mt-1;
+    color: var(--text-secondary);
+  }
+
+  .section-title {
+    @apply text-lg font-bold tracking-tight flex items-center gap-2;
+    color: var(--text-primary);
+  }
+
+  .page-title {
+    @apply text-2xl lg:text-3xl font-black tracking-tight;
+    color: var(--text-primary);
+  }
+
+  /* Badges */
+  .badge-green {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30;
+  }
+
+  .badge-yellow {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30;
+  }
+
+  .badge-red {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-fuel-500/15 text-fuel-500 border border-fuel-500/30;
+  }
+
+  .badge-blue {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-electric-400/15 text-electric-400 border border-electric-400/30;
+  }
+
+  html.light .badge-blue {
+    @apply bg-electric-100 text-electric-700 border-electric-200;
+  }
+}

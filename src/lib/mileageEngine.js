@@ -1,0 +1,315 @@
+import dayjs from 'dayjs'
+
+/**
+ * Calculates per-entry mileage and efficiency metrics for an individual refuelling
+ *
+ * @param {Object} entry - Fuel entry
+ * @param {Object} prevEntry - Prior chronological fuel entry (optional)
+ * @param {Object} vehicle - Vehicle object (optional)
+ * @returns {Object} { distance, mileage, costPerKm }
+ */
+export const getEntryEfficiency = (entry, prevEntry = null, vehicle = null) => {
+  if (!entry) return { distance: 0, mileage: 0, costPerKm: 0 }
+  const isElectric = entry.fuelType === 'Electric' || vehicle?.fuelType === 'Electric'
+  const qty = Number(entry.quantity) || 0
+  const amt = Number(entry.amountPaid) || 0
+  const odo = Number(entry.odometer) || 0
+
+  // 1. Check explicit distance saved on the entry (e.g. from "+Distance Ridden" field)
+  let dist = Number(entry.distance) || 0
+
+  // 2. Fallback to odometer difference with previous entry or initial vehicle odometer
+  if (dist <= 0) {
+    if (prevEntry) {
+      const prevOdo = Number(prevEntry.odometer) || 0
+      if (odo > prevOdo) dist = odo - prevOdo
+    } else if (vehicle?.initialOdometer) {
+      const initOdo = Number(vehicle.initialOdometer) || 0
+      if (odo > initOdo) dist = odo - initOdo
+    }
+  }
+
+  let mileage = 0
+  if (dist > 0 && qty > 0) {
+    mileage = isElectric ? (qty / dist) * 100 : dist / qty
+  } else if (entry.mileage && Number(entry.mileage) > 0) {
+    mileage = Number(entry.mileage)
+  }
+
+  const costPerKm = dist > 0 && amt > 0 ? amt / dist : 0
+
+  return {
+    distance: dist,
+    mileage: Number(mileage.toFixed(2)),
+    costPerKm: Number(costPerKm.toFixed(2)),
+  }
+}
+
+/**
+ * Calculates vehicle mileage and efficiency metrics using the industry-standard
+ * Full-to-Full tank method, with fallback for single/partial refuels.
+ *
+ * @param {Array} entries - List of fuel entries
+ * @param {Object} vehicle - Vehicle object (fuelType, initialOdometer, etc.)
+ * @returns {Object} Mileage stats, segments, and monthly trends
+ */
+export const calculateMileageMetrics = (entries = [], vehicle = null) => {
+  const isElectric = vehicle?.fuelType === 'Electric'
+
+  if (!entries || entries.length === 0) {
+    return {
+      hasEnoughData: false,
+      overallAverage: 0,
+      latestMileage: 0,
+      bestMileage: 0,
+      worstMileage: 0,
+      totalFuelConsumed: 0,
+      totalExpense: 0,
+      totalDistance: 0,
+      costPerKm: 0,
+      segments: [],
+      monthlyTrends: [],
+      reason: 'No fuel entries recorded yet.',
+    }
+  }
+
+  // Sort entries chronologically ascending
+  const sorted = [...entries].sort((a, b) => {
+    const odoDiff = (Number(a.odometer) || 0) - (Number(b.odometer) || 0)
+    if (odoDiff !== 0) return odoDiff
+    const dateA = a.date?.toDate ? a.date.toDate().getTime() : new Date(a.date).getTime()
+    const dateB = b.date?.toDate ? b.date.toDate().getTime() : new Date(b.date).getTime()
+    return dateA - dateB
+  })
+
+  let totalExpense = 0
+  let totalFuel = 0
+  let totalComputedDistance = 0
+
+  // Calculate per-entry efficiency
+  sorted.forEach((e, idx) => {
+    totalExpense += Number(e.amountPaid) || 0
+    totalFuel += Number(e.quantity) || 0
+
+    const prev = idx > 0 ? sorted[idx - 1] : null
+    const eff = getEntryEfficiency(e, prev, vehicle)
+    e.computedDistance = eff.distance
+    e.calculatedMileage = eff.mileage
+    e.calculatedCostPerKm = eff.costPerKm
+    totalComputedDistance += eff.distance
+  })
+
+  const minOdo = Number(sorted[0]?.odometer) || 0
+  const maxOdo = Number(sorted[sorted.length - 1]?.odometer) || 0
+  const totalOdoDistance = Math.max(0, maxOdo - minOdo)
+  const effectiveTotalDistance = Math.max(totalOdoDistance, totalComputedDistance)
+
+  // Full-to-Full segments
+  const segments = []
+  let activeStartOdo = null
+  let activeStartDate = null
+  let accumulatedFuel = 0
+  let accumulatedCost = 0
+
+  for (let i = 0; i < sorted.length; i++) {
+    const entry = sorted[i]
+    const odo = Number(entry.odometer) || 0
+    const qty = Number(entry.quantity) || 0
+    const amt = Number(entry.amountPaid) || 0
+    const fillingType = (entry.fillingType || '').toLowerCase()
+    const isFull = fillingType === 'full' || fillingType === 'full tank'
+
+    if (activeStartOdo === null) {
+      if (isFull) {
+        activeStartOdo = odo
+        activeStartDate = entry.date
+        accumulatedFuel = 0
+        accumulatedCost = 0
+      }
+    } else {
+      // We are in an active segment
+      accumulatedFuel += qty
+      accumulatedCost += amt
+
+      if (isFull) {
+        const distance = odo - activeStartOdo
+        if (distance > 0 && accumulatedFuel > 0) {
+          let mileage = 0
+          if (isElectric) {
+            mileage = (accumulatedFuel / distance) * 100
+          } else {
+            mileage = distance / accumulatedFuel
+          }
+
+          const costPerKm = distance > 0 ? accumulatedCost / distance : 0
+
+          segments.push({
+            id: `${activeStartOdo}-${odo}`,
+            startDate: activeStartDate,
+            endDate: entry.date,
+            startOdometer: activeStartOdo,
+            endOdometer: odo,
+            distance,
+            fuelConsumed: accumulatedFuel,
+            cost: accumulatedCost,
+            mileage: Number(mileage.toFixed(2)),
+            costPerKm: Number(costPerKm.toFixed(2)),
+            entry,
+          })
+        }
+
+        // Reset for next segment starting from this full fill
+        activeStartOdo = odo
+        activeStartDate = entry.date
+        accumulatedFuel = 0
+        accumulatedCost = 0
+      }
+    }
+  }
+
+  const hasFullSegments = segments.length > 0
+
+  let latestMileage = 0
+  let bestMileage = 0
+  let worstMileage = 0
+  let overallAverage = 0
+
+  if (hasFullSegments) {
+    // Verified full-to-full calculation
+    latestMileage = segments[segments.length - 1].mileage
+
+    const segmentMileages = segments.map((s) => s.mileage).filter((m) => m > 0)
+    if (segmentMileages.length > 0) {
+      if (isElectric) {
+        bestMileage = Math.min(...segmentMileages)
+        worstMileage = Math.max(...segmentMileages)
+      } else {
+        bestMileage = Math.max(...segmentMileages)
+        worstMileage = Math.min(...segmentMileages)
+      }
+    }
+
+    const totalSegDistance = segments.reduce((sum, s) => sum + s.distance, 0)
+    const totalSegFuel = segments.reduce((sum, s) => sum + s.fuelConsumed, 0)
+
+    if (totalSegDistance > 0 && totalSegFuel > 0) {
+      if (isElectric) {
+        overallAverage = Number(((totalSegFuel / totalSegDistance) * 100).toFixed(2))
+      } else {
+        overallAverage = Number((totalSegDistance / totalSegFuel).toFixed(2))
+      }
+    }
+  } else {
+    // Fallback: Calculate mileage from total distance and total fuel
+    const validEntryMileages = sorted
+      .map((e) => e.calculatedMileage)
+      .filter((m) => m > 0)
+
+    if (effectiveTotalDistance > 0 && totalFuel > 0) {
+      if (isElectric) {
+        overallAverage = Number(((totalFuel / effectiveTotalDistance) * 100).toFixed(2))
+      } else {
+        overallAverage = Number((effectiveTotalDistance / totalFuel).toFixed(2))
+      }
+    } else if (validEntryMileages.length > 0) {
+      const sum = validEntryMileages.reduce((a, b) => a + b, 0)
+      overallAverage = Number((sum / validEntryMileages.length).toFixed(2))
+    }
+
+    if (validEntryMileages.length > 0) {
+      latestMileage = validEntryMileages[validEntryMileages.length - 1]
+      bestMileage = isElectric ? Math.min(...validEntryMileages) : Math.max(...validEntryMileages)
+      worstMileage = isElectric ? Math.max(...validEntryMileages) : Math.min(...validEntryMileages)
+    } else if (overallAverage > 0) {
+      latestMileage = overallAverage
+      bestMileage = overallAverage
+      worstMileage = overallAverage
+    }
+  }
+
+  const costPerKm = effectiveTotalDistance > 0 ? totalExpense / effectiveTotalDistance : 0
+
+  // Group by month for trend charts
+  const monthlyMap = {}
+
+  if (hasFullSegments) {
+    segments.forEach((seg) => {
+      const rawDate = seg.endDate?.toDate ? seg.endDate.toDate() : new Date(seg.endDate)
+      const monthKey = dayjs(rawDate).format('YYYY-MM')
+      if (!monthlyMap[monthKey]) {
+        monthlyMap[monthKey] = {
+          month: monthKey,
+          label: dayjs(rawDate).format('MMM YYYY'),
+          totalDistance: 0,
+          totalFuel: 0,
+          totalCost: 0,
+          count: 0,
+        }
+      }
+      monthlyMap[monthKey].totalDistance += seg.distance
+      monthlyMap[monthKey].totalFuel += seg.fuelConsumed
+      monthlyMap[monthKey].totalCost += seg.cost
+      monthlyMap[monthKey].count += 1
+    })
+  } else {
+    // Populate monthly trends from sorted entries
+    sorted.forEach((e) => {
+      const rawDate = e.date?.toDate ? e.date.toDate() : new Date(e.date)
+      const monthKey = dayjs(rawDate).format('YYYY-MM')
+      if (!monthlyMap[monthKey]) {
+        monthlyMap[monthKey] = {
+          month: monthKey,
+          label: dayjs(rawDate).format('MMM YYYY'),
+          totalDistance: 0,
+          totalFuel: 0,
+          totalCost: 0,
+          count: 0,
+        }
+      }
+      monthlyMap[monthKey].totalDistance += Number(e.computedDistance) || 0
+      monthlyMap[monthKey].totalFuel += Number(e.quantity) || 0
+      monthlyMap[monthKey].totalCost += Number(e.amountPaid) || 0
+      monthlyMap[monthKey].count += 1
+    })
+  }
+
+  const monthlyTrends = Object.values(monthlyMap)
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .map((m) => {
+      let avgMileage = 0
+      if (m.totalDistance > 0 && m.totalFuel > 0) {
+        avgMileage = isElectric
+          ? (m.totalFuel / m.totalDistance) * 100
+          : m.totalDistance / m.totalFuel
+      } else if (overallAverage > 0) {
+        avgMileage = overallAverage
+      }
+      return {
+        ...m,
+        mileage: Number(avgMileage.toFixed(2)),
+        costPerKm: m.totalDistance > 0 ? Number((m.totalCost / m.totalDistance).toFixed(2)) : 0,
+      }
+    })
+
+  const hasEnoughData = hasFullSegments || overallAverage > 0
+
+  return {
+    hasEnoughData,
+    isVerifiedFullToFull: hasFullSegments,
+    overallAverage,
+    latestMileage,
+    bestMileage,
+    worstMileage,
+    totalFuelConsumed: Number(totalFuel.toFixed(2)),
+    totalExpense: Math.round(totalExpense),
+    totalDistance: effectiveTotalDistance,
+    costPerKm: Number(costPerKm.toFixed(2)),
+    segments,
+    monthlyTrends,
+    reason: hasFullSegments
+      ? null
+      : overallAverage > 0
+      ? 'Calculated from logged distance & fuel. Log 2 consecutive full tanks for verified full-to-full precision.'
+      : 'Full-to-full calculation requires at least 2 consecutive full tank refuels to measure accurate mileage.',
+  }
+}

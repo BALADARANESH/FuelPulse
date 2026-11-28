@@ -1,0 +1,385 @@
+import { useState, useEffect, useMemo } from 'react'
+import dayjs from 'dayjs'
+import isBetween from 'dayjs/plugin/isBetween'
+dayjs.extend(isBetween)
+
+import {
+  BarChart3, Calendar, Filter, Zap, DollarSign,
+  Route, Fuel, TrendingUp, PieChart as PieIcon
+} from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { useVehicle } from '../context/VehicleContext'
+import { subscribeFuelEntries, subscribeTrips } from '../lib/firestore'
+import { calculateMileageMetrics } from '../lib/mileageEngine'
+import { formatCurrency, formatDistance, formatMileage, formatNumber } from '../lib/formatters'
+import DateRangePicker, { getPresetRange } from '../components/ui/DateRangePicker'
+import LoadingSpinner from '../components/ui/LoadingSpinner'
+import {
+  MonthlyExpenseChart,
+  MonthlyDistanceChart,
+  MonthlyMileageChart,
+  MonthlyQuantityChart,
+  VehicleExpensePieChart,
+  StationUsagePieChart,
+  CostPerKmChart,
+  YearlyExpenseChart
+} from '../components/analytics/ChartComponents'
+
+const MileageAnalytics = () => {
+  const { user } = useAuth()
+  const { vehicles, selectedVehicle } = useVehicle()
+
+  const [fuelEntries, setFuelEntries] = useState([])
+  const [trips, setTrips] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  // Filters
+  const [filterVehicleId, setFilterVehicleId] = useState('all')
+  const [dateRange, setDateRange] = useState({ id: 'all', ...getPresetRange('all') })
+  const [viewInterval, setViewInterval] = useState('monthly') // 'monthly' | 'quarterly' | 'yearly'
+
+  useEffect(() => {
+    if (!user) return
+    setLoading(true)
+    const unsubFuel = subscribeFuelEntries(user.uid, null, (list) => {
+      setFuelEntries(list)
+      setLoading(false)
+    })
+    const unsubTrips = subscribeTrips(user.uid, null, (list) => setTrips(list))
+    return () => {
+      unsubFuel()
+      unsubTrips()
+    }
+  }, [user])
+
+  const targetVehicle = filterVehicleId === 'all'
+    ? selectedVehicle
+    : vehicles.find((v) => v.id === filterVehicleId)
+
+  // Filtered Fuel Entries
+  const filteredEntries = useMemo(() => {
+    return fuelEntries.filter((e) => {
+      if (filterVehicleId !== 'all' && e.vehicleId !== filterVehicleId) return false
+      if (dateRange.start && dateRange.end) {
+        const d = e.date?.toDate ? dayjs(e.date.toDate()) : dayjs(e.date)
+        if (!d.isBetween(dateRange.start, dateRange.end, null, '[]')) return false
+      }
+      return true
+    })
+  }, [fuelEntries, filterVehicleId, dateRange])
+
+  // Filtered Trips
+  const filteredTrips = useMemo(() => {
+    return trips.filter((t) => {
+      if (filterVehicleId !== 'all' && t.vehicleId !== filterVehicleId) return false
+      if (dateRange.start && dateRange.end) {
+        const d = t.date?.toDate ? dayjs(t.date.toDate()) : dayjs(t.date)
+        if (!d.isBetween(dateRange.start, dateRange.end, null, '[]')) return false
+      }
+      return true
+    })
+  }, [trips, filterVehicleId, dateRange])
+
+  // Calculate full-to-full metrics
+  const metrics = useMemo(() => {
+    return calculateMileageMetrics(filteredEntries, targetVehicle)
+  }, [filteredEntries, targetVehicle])
+
+  // Aggregated data for all 8 charts
+  const chartDatasets = useMemo(() => {
+    const monthlyMap = {}
+    const yearlyMap = {}
+    const vehicleSpendMap = {}
+    const stationCountMap = {}
+
+    // Group fuel entries
+    filteredEntries.forEach((e) => {
+      const d = e.date?.toDate ? dayjs(e.date.toDate()) : dayjs(e.date)
+      const mKey = d.format('YYYY-MM')
+      const qKey = `${d.format('YYYY')}-Q${Math.ceil((d.month() + 1) / 3)}`
+      const yKey = d.format('YYYY')
+
+      // View grouping key
+      const groupKey = viewInterval === 'quarterly' ? qKey : viewInterval === 'yearly' ? yKey : mKey
+      const label = viewInterval === 'quarterly'
+        ? qKey
+        : viewInterval === 'yearly'
+        ? yKey
+        : d.format('MMM YYYY')
+
+      if (!monthlyMap[groupKey]) {
+        monthlyMap[groupKey] = {
+          key: groupKey,
+          label,
+          totalExpense: 0,
+          totalFuel: 0,
+          totalDistance: 0,
+        }
+      }
+      monthlyMap[groupKey].totalExpense += Number(e.amountPaid) || 0
+      monthlyMap[groupKey].totalFuel += Number(e.quantity) || 0
+      monthlyMap[groupKey].totalDistance += Number(e.distance || e.computedDistance || 0)
+
+      // Yearly map
+      if (!yearlyMap[yKey]) {
+        yearlyMap[yKey] = { year: yKey, totalExpense: 0 }
+      }
+      yearlyMap[yKey].totalExpense += Number(e.amountPaid) || 0
+
+      // Vehicle expense distribution
+      const v = vehicles.find((veh) => veh.id === e.vehicleId)
+      const vName = v ? v.name : 'Other'
+      vehicleSpendMap[vName] = (vehicleSpendMap[vName] || 0) + (Number(e.amountPaid) || 0)
+
+      // Station usage
+      const stName = e.stationName || e.brand || 'Other'
+      stationCountMap[stName] = (stationCountMap[stName] || 0) + 1
+    })
+
+    // Group trips for distance
+    filteredTrips.forEach((t) => {
+      const d = t.date?.toDate ? dayjs(t.date.toDate()) : dayjs(t.date)
+      const mKey = d.format('YYYY-MM')
+      const qKey = `${d.format('YYYY')}-Q${Math.ceil((d.month() + 1) / 3)}`
+      const yKey = d.format('YYYY')
+
+      const groupKey = viewInterval === 'quarterly' ? qKey : viewInterval === 'yearly' ? yKey : mKey
+      const label = viewInterval === 'quarterly' ? qKey : viewInterval === 'yearly' ? yKey : d.format('MMM YYYY')
+
+      if (!monthlyMap[groupKey]) {
+        monthlyMap[groupKey] = {
+          key: groupKey,
+          label,
+          totalExpense: 0,
+          totalFuel: 0,
+          totalDistance: 0,
+        }
+      }
+      monthlyMap[groupKey].totalDistance += Number(t.distance) || 0
+    })
+
+    const timeSeries = Object.values(monthlyMap).sort((a, b) => a.key.localeCompare(b.key))
+
+    const costPerKmSeries = timeSeries.map((item) => ({
+      ...item,
+      costPerKm: item.totalDistance > 0 ? Number((item.totalExpense / item.totalDistance).toFixed(2)) : 0,
+    }))
+
+    const vehiclePieData = Object.entries(vehicleSpendMap).map(([name, amount]) => ({
+      name,
+      amount: Math.round(amount),
+    }))
+
+    const stationPieData = Object.entries(stationCountMap).map(([name, count]) => ({
+      name,
+      count,
+    }))
+
+    const yearlySeries = Object.values(yearlyMap).sort((a, b) => a.year.localeCompare(b.year))
+
+    return {
+      timeSeries,
+      costPerKmSeries,
+      vehiclePieData,
+      stationPieData,
+      yearlySeries,
+    }
+  }, [filteredEntries, filteredTrips, vehicles, viewInterval])
+
+  if (loading) {
+    return <LoadingSpinner text="Computing Recharts mileage analytics..." />
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="page-title">Mileage & Performance Analytics</h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Complete automotive performance graphs powered by the Full-to-Full refuelling algorithm.
+          </p>
+        </div>
+
+        {/* View Interval Switcher (Monthly, Quarterly, Yearly) */}
+        <div className="flex items-center gap-1 bg-storm-100 dark:bg-storm-900 border border-storm-200 dark:border-storm-700 p-1 rounded-xl">
+          <button
+            onClick={() => setViewInterval('monthly')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              viewInterval === 'monthly' ? 'bg-electric-600 text-white shadow-sm' : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
+            }`}
+          >
+            Monthly
+          </button>
+          <button
+            onClick={() => setViewInterval('quarterly')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              viewInterval === 'quarterly' ? 'bg-electric-600 text-white shadow-sm' : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
+            }`}
+          >
+            Quarterly
+          </button>
+          <button
+            onClick={() => setViewInterval('yearly')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              viewInterval === 'yearly' ? 'bg-electric-600 text-white shadow-sm' : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
+            }`}
+          >
+            Yearly
+          </button>
+        </div>
+      </div>
+
+      {/* Filter Toolbar */}
+      <div className="p-3 bg-white dark:bg-storm-900 rounded-2xl border border-storm-200 dark:border-storm-700/80 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shadow-sm transition-colors">
+        <div className="flex items-center gap-2">
+          <Filter className="w-4 h-4 text-storm-600 dark:text-slate-400" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-storm-600 dark:text-slate-400">
+            Vehicle:
+          </span>
+          <select
+            value={filterVehicleId}
+            onChange={(e) => setFilterVehicleId(e.target.value)}
+            className="input-field py-1 text-xs max-w-xs"
+          >
+            <option value="all">All Vehicles Consolidated</option>
+            {vehicles.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} ({v.regNumber?.toUpperCase()})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <DateRangePicker
+          selectedPreset={dateRange.id}
+          onRangeChange={(range) => setDateRange(range)}
+        />
+      </div>
+
+      {/* Mileage Engine Summary Card */}
+      <div className="p-4 rounded-2xl bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 border border-electric-500/30 shadow-xl">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+          <div>
+            <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">
+              Overall Average Mileage
+            </span>
+            <span className="text-xl lg:text-2xl font-black text-amber-400">
+              {formatMileage(metrics.overallAverage, targetVehicle?.fuelType)}
+            </span>
+          </div>
+          <div>
+            <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">
+              Latest Recorded Mileage
+            </span>
+            <span className="text-xl lg:text-2xl font-black text-electric-400">
+              {formatMileage(metrics.latestMileage, targetVehicle?.fuelType)}
+            </span>
+          </div>
+          <div>
+            <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">
+              Best Measured Mileage
+            </span>
+            <span className="text-xl lg:text-2xl font-black text-emerald-400">
+              {formatMileage(metrics.bestMileage, targetVehicle?.fuelType)}
+            </span>
+          </div>
+          <div>
+            <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">
+              Average Cost Per KM
+            </span>
+            <span className="text-xl lg:text-2xl font-black text-white">
+              {metrics.costPerKm ? `${formatCurrency(metrics.costPerKm)}/km` : '—'}
+            </span>
+          </div>
+        </div>
+
+        {metrics.reason && (
+          <p className="text-xs text-amber-500 dark:text-amber-300 text-center mt-3 pt-3 border-t border-storm-200 dark:border-storm-700">
+            ℹ️ {metrics.reason}
+          </p>
+        )}
+      </div>
+
+      {/* ALL 8 REQUIRED RECHARTS CHARTS */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Chart 1: Monthly Fuel Expenditure (Bar) */}
+        <div className="card">
+          <div className="flex items-center gap-2 mb-3">
+            <DollarSign className="w-4 h-4 text-electric-400" />
+            <h3 className="text-sm font-bold text-white">1. Fuel Expenditure ({viewInterval})</h3>
+          </div>
+          <MonthlyExpenseChart data={chartDatasets.timeSeries} />
+        </div>
+
+        {/* Chart 2: Monthly Distance Travelled (Line) */}
+        <div className="card">
+          <div className="flex items-center gap-2 mb-3">
+            <Route className="w-4 h-4 text-emerald-400" />
+            <h3 className="text-sm font-bold text-white">2. Distance Travelled ({viewInterval})</h3>
+          </div>
+          <MonthlyDistanceChart data={chartDatasets.timeSeries} />
+        </div>
+
+        {/* Chart 3: Monthly Mileage Performance (Line) */}
+        <div className="card">
+          <div className="flex items-center gap-2 mb-3">
+            <Zap className="w-4 h-4 text-amber-400" />
+            <h3 className="text-sm font-bold text-white">3. Mileage Performance (Full-to-Full)</h3>
+          </div>
+          <MonthlyMileageChart
+            data={metrics.monthlyTrends}
+            fuelType={targetVehicle?.fuelType}
+          />
+        </div>
+
+        {/* Chart 4: Fuel Quantity Purchased per Month (Bar) */}
+        <div className="card">
+          <div className="flex items-center gap-2 mb-3">
+            <Fuel className="w-4 h-4 text-purple-400" />
+            <h3 className="text-sm font-bold text-white">4. Fuel Quantity Purchased ({viewInterval})</h3>
+          </div>
+          <MonthlyQuantityChart data={chartDatasets.timeSeries} />
+        </div>
+
+        {/* Chart 5: Fuel Expense Distribution by Vehicle (Pie) */}
+        <div className="card">
+          <div className="flex items-center gap-2 mb-3">
+            <PieIcon className="w-4 h-4 text-electric-400" />
+            <h3 className="text-sm font-bold text-white">5. Expense Distribution by Vehicle</h3>
+          </div>
+          <VehicleExpensePieChart data={chartDatasets.vehiclePieData} />
+        </div>
+
+        {/* Chart 6: Fuel Station Usage (Pie) */}
+        <div className="card">
+          <div className="flex items-center gap-2 mb-3">
+            <PieIcon className="w-4 h-4 text-amber-400" />
+            <h3 className="text-sm font-bold text-white">6. Fuel Station Usage Distribution</h3>
+          </div>
+          <StationUsagePieChart data={chartDatasets.stationPieData} />
+        </div>
+
+        {/* Chart 7: Cost Per Kilometre Comparison (Bar) */}
+        <div className="card">
+          <div className="flex items-center gap-2 mb-3">
+            <TrendingUp className="w-4 h-4 text-pink-400" />
+            <h3 className="text-sm font-bold text-white">7. Cost Per Kilometre Comparison</h3>
+          </div>
+          <CostPerKmChart data={chartDatasets.costPerKmSeries} />
+        </div>
+
+        {/* Chart 8: Yearly Fuel Expenditure Comparison (Bar) */}
+        <div className="card">
+          <div className="flex items-center gap-2 mb-3">
+            <BarChart3 className="w-4 h-4 text-cyan-400" />
+            <h3 className="text-sm font-bold text-white">8. Yearly Fuel Expenditure Comparison</h3>
+          </div>
+          <YearlyExpenseChart data={chartDatasets.yearlySeries} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default MileageAnalytics
