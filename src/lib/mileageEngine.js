@@ -286,10 +286,31 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
       }
       return {
         ...m,
+        totalExpense: Math.round(m.totalCost),
         mileage: Number(avgMileage.toFixed(2)),
         costPerKm: m.totalDistance > 0 ? Number((m.totalCost / m.totalDistance).toFixed(2)) : 0,
       }
     })
+
+  // Detailed per-refuel trend points (used when all fills fall inside a single month so graphs show real curves & bars instead of 1 dot)
+  const entryTrends = sorted.map((e, i) => {
+    const rawDate = e.date?.toDate ? e.date.toDate() : new Date(e.date)
+    const dist = Number(e.computedDistance) || 0
+    const qty = Number(e.quantity) || 0
+    const amt = Number(e.amountPaid) || 0
+    return {
+      key: `${e.id || i}`,
+      label: `${dayjs(rawDate).format('DD MMM')} · ${e.odometer}km`,
+      totalDistance: dist,
+      totalFuel: qty,
+      totalCost: amt,
+      totalExpense: amt,
+      mileage: Number(e.calculatedMileage || (dist > 0 && qty > 0 ? (isElectric ? (qty / dist) * 100 : dist / qty) : overallAverage || 0)).toFixed ? Number(Number(e.calculatedMileage || (dist > 0 && qty > 0 ? (isElectric ? (qty / dist) * 100 : dist / qty) : overallAverage || 0)).toFixed(2)) : 0,
+      costPerKm: dist > 0 && amt > 0 ? Number((amt / dist).toFixed(2)) : 0,
+    }
+  })
+
+  const chartTrends = monthlyTrends.length <= 1 && entryTrends.length > 1 ? entryTrends : monthlyTrends
 
   const hasEnoughData = hasFullSegments || overallAverage > 0
 
@@ -306,6 +327,8 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
     costPerKm: Number(costPerKm.toFixed(2)),
     segments,
     monthlyTrends,
+    entryTrends,
+    chartTrends,
     reason: hasFullSegments
       ? null
       : overallAverage > 0

@@ -376,7 +376,7 @@ const Dashboard = () => {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-          <MonthlyExpenseChart data={mileageMetrics.monthlyTrends} />
+          <MonthlyExpenseChart data={mileageMetrics.chartTrends || mileageMetrics.monthlyTrends} />
         </div>
 
         <div className="card">
@@ -391,7 +391,7 @@ const Dashboard = () => {
             </Link>
           </div>
           <MonthlyMileageChart
-            data={mileageMetrics.monthlyTrends}
+            data={mileageMetrics.chartTrends || mileageMetrics.monthlyTrends}
             fuelType={targetVehicle?.fuelType}
           />
         </div>

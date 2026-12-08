@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import Layout from './components/layout/Layout'
@@ -51,6 +51,17 @@ const ProtectedRoute = ({ children }) => {
 }
 
 const App = () => {
+  // Warm up bottom-tab route chunks in background so tab switching is instant
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      import('./pages/Vehicles')
+      import('./pages/AddFuel')
+      import('./pages/MileageAnalytics')
+      import('./pages/Reports')
+    }, 1200)
+    return () => clearTimeout(timer)
+  }, [])
+
   return (
     <>
       <Routes>

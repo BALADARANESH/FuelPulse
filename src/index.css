@@ -28,7 +28,6 @@
   body {
     @apply antialiased min-h-screen;
     background: var(--bg-canvas);
-    background-attachment: fixed;
     color: var(--text-primary);
   }
 
@@ -79,7 +78,7 @@
     @apply hover:-translate-y-0.5 hover:border-coastal-blue;
   }
 
-  /* 3D Perspective Helper */
+  /* 3D Perspective Helper (GPU tilt active on desktop pointers, zero mobile layer bloat) */
   .scene-3d {
     perspective: 1000px;
   }
@@ -87,7 +86,6 @@
   .card-3d-surface {
     transform-style: preserve-3d;
     transition: transform 0.18s ease-out;
-    will-change: transform;
   }
 
   /* 3D Beveled Icon Cube */

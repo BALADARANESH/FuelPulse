@@ -35,6 +35,15 @@ export const getLocalCollection = (userId, colName) => {
   }
 }
 
+export const hasLocalCollection = (userId, colName) => {
+  if (!userId) return false
+  try {
+    return localStorage.getItem(`fuelpulse_${userId}_${colName}`) !== null
+  } catch {
+    return false
+  }
+}
+
 export const setLocalCollection = (userId, colName, items) => {
   if (!userId) return
   const key = `fuelpulse_${userId}_${colName}`
@@ -44,6 +53,74 @@ export const setLocalCollection = (userId, colName, items) => {
   } catch (err) {
     console.error('LocalStorage write error:', err)
   }
+}
+
+/**
+ * Shared instant-cache + live Firestore subscription helper.
+ * Emits cached data immediately on mount so tab switches take 0ms and never get stuck spinning.
+ */
+const subscribeFirestoreCollection = ({
+  userId,
+  colName,
+  callback,
+  sortField = 'date',
+  filterFn = null,
+  transformList = null,
+}) => {
+  const applyTransform = (rawList) => {
+    const filtered = filterFn ? rawList.filter(filterFn) : rawList
+    return transformList ? transformList(filtered) : filtered
+  }
+
+  let receivedSnapshot = false
+  if (hasLocalCollection(userId, colName)) {
+    receivedSnapshot = true
+    callback(applyTransform(getLocalCollection(userId, colName)))
+  }
+
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
+    // Failsafe so slow cellular connections never spin indefinitely
+    const safetyTimer = setTimeout(() => {
+      if (!receivedSnapshot) {
+        receivedSnapshot = true
+        callback(applyTransform(getLocalCollection(userId, colName)))
+      }
+    }, 2000)
+
+    try {
+      const colRef = collection(db, 'users', userId, colName)
+      const unsubSnap = onSnapshot(
+        colRef,
+        (snap) => {
+          receivedSnapshot = true
+          clearTimeout(safetyTimer)
+          const rawDocs = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          const allList = sortField ? sortDescByField(rawDocs, sortField) : rawDocs
+          setLocalCollection(userId, colName, allList)
+          callback(applyTransform(allList))
+        },
+        (err) => {
+          receivedSnapshot = true
+          clearTimeout(safetyTimer)
+          console.warn(`Firestore subscribe ${colName} fallback:`, err)
+          callback(applyTransform(getLocalCollection(userId, colName)))
+        }
+      )
+
+      return () => {
+        clearTimeout(safetyTimer)
+        unsubSnap()
+      }
+    } catch (err) {
+      clearTimeout(safetyTimer)
+      console.warn(`Firestore subscribe ${colName} error:`, err)
+    }
+  }
+
+  return subscribeLocalCollection(userId, colName, (items) => {
+    callback(transformList ? transformList(items) : items)
+  }, filterFn)
 }
 
 const subscribeLocalCollection = (userId, colName, callback, filterFn = null) => {
@@ -196,30 +273,12 @@ export const updatePreferences = async (userId, data) => {
 
 /* ================= VEHICLES ================= */
 export const subscribeVehicles = (userId, callback) => {
-  const db = getDbInstance()
-  if (isCloudReady() && db) {
-    try {
-      const colRef = collection(db, 'users', userId, 'vehicles')
-      return onSnapshot(
-        colRef,
-        (snap) => {
-          const list = sortDescByField(
-            snap.docs.map((d) => ({ id: d.id, ...d.data() })),
-            'createdAt'
-          )
-          setLocalCollection(userId, 'vehicles', list)
-          callback(list)
-        },
-        (err) => {
-          console.warn('Firestore subscribeVehicles error, falling back to local cache:', err)
-          callback(getLocalCollection(userId, 'vehicles'))
-        }
-      )
-    } catch (err) {
-      console.warn('Firestore fallback on subscribeVehicles:', err)
-    }
-  }
-  return subscribeLocalCollection(userId, 'vehicles', callback)
+  return subscribeFirestoreCollection({
+    userId,
+    colName: 'vehicles',
+    sortField: 'createdAt',
+    callback,
+  })
 }
 
 export const getVehicles = async (userId) => {
@@ -353,33 +412,13 @@ export const deleteVehicle = async (userId, vehicleId) => {
 /* ================= FUEL ENTRIES ================= */
 export const subscribeFuelEntries = (userId, vehicleId, callback) => {
   const filterFn = vehicleId ? (e) => e.vehicleId === vehicleId : null
-  const db = getDbInstance()
-
-  if (isCloudReady() && db) {
-    try {
-      const colRef = collection(db, 'users', userId, 'fuel_entries')
-      return onSnapshot(
-        colRef,
-        (snap) => {
-          const allList = sortDescByField(
-            snap.docs.map((d) => ({ id: d.id, ...d.data() })),
-            'date'
-          )
-          setLocalCollection(userId, 'fuel_entries', allList)
-          callback(filterFn ? allList.filter(filterFn) : allList)
-        },
-        (err) => {
-          console.warn('Firestore subscribeFuelEntries error, fallback to local cache:', err)
-          const cached = getLocalCollection(userId, 'fuel_entries')
-          callback(filterFn ? cached.filter(filterFn) : cached)
-        }
-      )
-    } catch (err) {
-      console.warn('Firestore subscribeFuelEntries fallback:', err)
-    }
-  }
-
-  return subscribeLocalCollection(userId, 'fuel_entries', callback, filterFn)
+  return subscribeFirestoreCollection({
+    userId,
+    colName: 'fuel_entries',
+    sortField: 'date',
+    filterFn,
+    callback,
+  })
 }
 
 export const getFuelEntries = async (userId, vehicleId = null) => {
@@ -511,33 +550,13 @@ export const deleteFuelEntry = async (userId, entryId) => {
 /* ================= TRIPS ================= */
 export const subscribeTrips = (userId, vehicleId, callback) => {
   const filterFn = vehicleId ? (t) => t.vehicleId === vehicleId : null
-  const db = getDbInstance()
-
-  if (isCloudReady() && db) {
-    try {
-      const colRef = collection(db, 'users', userId, 'trips')
-      return onSnapshot(
-        colRef,
-        (snap) => {
-          const allList = sortDescByField(
-            snap.docs.map((d) => ({ id: d.id, ...d.data() })),
-            'date'
-          )
-          setLocalCollection(userId, 'trips', allList)
-          callback(filterFn ? allList.filter(filterFn) : allList)
-        },
-        (err) => {
-          console.warn('Firestore subscribeTrips fallback:', err)
-          const cached = getLocalCollection(userId, 'trips')
-          callback(filterFn ? cached.filter(filterFn) : cached)
-        }
-      )
-    } catch (err) {
-      console.warn('Firestore subscribeTrips fallback:', err)
-    }
-  }
-
-  return subscribeLocalCollection(userId, 'trips', callback, filterFn)
+  return subscribeFirestoreCollection({
+    userId,
+    colName: 'trips',
+    sortField: 'date',
+    filterFn,
+    callback,
+  })
 }
 
 export const getTrips = async (userId, vehicleId = null) => {
@@ -674,33 +693,13 @@ export const deleteTrip = async (userId, tripId) => {
 /* ================= SERVICE RECORDS ================= */
 export const subscribeServiceRecords = (userId, vehicleId, callback) => {
   const filterFn = vehicleId ? (s) => s.vehicleId === vehicleId : null
-  const db = getDbInstance()
-
-  if (isCloudReady() && db) {
-    try {
-      const colRef = collection(db, 'users', userId, 'service_records')
-      return onSnapshot(
-        colRef,
-        (snap) => {
-          const allList = sortDescByField(
-            snap.docs.map((d) => ({ id: d.id, ...d.data() })),
-            'serviceDate'
-          )
-          setLocalCollection(userId, 'service_records', allList)
-          callback(filterFn ? allList.filter(filterFn) : allList)
-        },
-        (err) => {
-          console.warn('Firestore subscribeServiceRecords fallback:', err)
-          const cached = getLocalCollection(userId, 'service_records')
-          callback(filterFn ? cached.filter(filterFn) : cached)
-        }
-      )
-    } catch (err) {
-      console.warn('Firestore subscribeServiceRecords fallback:', err)
-    }
-  }
-
-  return subscribeLocalCollection(userId, 'service_records', callback, filterFn)
+  return subscribeFirestoreCollection({
+    userId,
+    colName: 'service_records',
+    sortField: 'serviceDate',
+    filterFn,
+    callback,
+  })
 }
 
 export const getServiceRecords = async (userId, vehicleId = null) => {
@@ -842,30 +841,12 @@ const DEFAULT_STATIONS = [
 ]
 
 export const subscribeFuelStations = (userId, callback) => {
-  const db = getDbInstance()
-  if (isCloudReady() && db) {
-    try {
-      const colRef = collection(db, 'users', userId, 'fuel_stations')
-      return onSnapshot(
-        colRef,
-        (snap) => {
-          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-          if (list.length > 0) setLocalCollection(userId, 'fuel_stations', list)
-          callback(list.length > 0 ? list : DEFAULT_STATIONS)
-        },
-        (err) => {
-          console.warn('Firestore subscribeFuelStations fallback:', err)
-          const items = getLocalCollection(userId, 'fuel_stations')
-          callback(items.length > 0 ? items : DEFAULT_STATIONS)
-        }
-      )
-    } catch (err) {
-      console.warn('Firestore subscribeFuelStations fallback:', err)
-    }
-  }
-
-  return subscribeLocalCollection(userId, 'fuel_stations', (items) => {
-    callback(items.length > 0 ? items : DEFAULT_STATIONS)
+  return subscribeFirestoreCollection({
+    userId,
+    colName: 'fuel_stations',
+    sortField: null,
+    transformList: (items) => (items.length > 0 ? items : DEFAULT_STATIONS),
+    callback,
   })
 }
 

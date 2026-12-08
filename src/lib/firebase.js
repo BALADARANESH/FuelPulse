@@ -1,6 +1,11 @@
 import { initializeApp, getApps, getApp, deleteApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
-import { getFirestore } from 'firebase/firestore'
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
 
 const RUNTIME_CONFIG_KEY = 'fuelpulse_firebase_config'
@@ -160,7 +165,14 @@ export const initFirebaseServices = () => {
     }
 
     auth = getAuth(app)
-    db = getFirestore(app)
+    try {
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      })
+    } catch {
+      // Fallback if Firestore instance was already initialized in this tab
+      db = getFirestore(app)
+    }
     storage = getStorage(app)
     cloudReady = true
     return true

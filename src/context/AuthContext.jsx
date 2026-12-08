@@ -123,23 +123,32 @@ export const AuthProvider = ({ children }) => {
 
     const authInstance = getAuthInstance()
     if (isCloudReady() && authInstance) {
+      let resolvedOnce = false
+      const authGuardTimer = setTimeout(() => {
+        if (!resolvedOnce) setLoading(false)
+      }, 3000)
+
       try {
-        const unsub = onAuthStateChanged(authInstance, async (firebaseUser) => {
+        const unsub = onAuthStateChanged(authInstance, (firebaseUser) => {
+          resolvedOnce = true
+          clearTimeout(authGuardTimer)
           if (firebaseUser) {
-            let p = null
+            // Read cached profile synchronously so the UI unlocks in 0ms
+            let cachedProfile = null
             try {
-              p = await getProfile(firebaseUser.uid)
+              const rawProfile = localStorage.getItem(`fuelpulse_${firebaseUser.uid}_profile`)
+              cachedProfile = rawProfile ? JSON.parse(rawProfile) : null
             } catch {
-              p = null
+              cachedProfile = null
             }
 
-            // Verified if Firebase emailVerified is true OR existing profile was already marked verified
-            const isVerified = Boolean(firebaseUser.emailVerified || p?.isVerified === true)
+            // Verified if Firebase emailVerified is true OR cached profile was already marked verified
+            const isVerified = Boolean(firebaseUser.emailVerified || cachedProfile?.isVerified === true)
 
             const cloudUser = {
               uid: firebaseUser.uid,
               email: firebaseUser.email,
-              displayName: firebaseUser.displayName || p?.displayName || firebaseUser.email?.split('@')[0],
+              displayName: firebaseUser.displayName || cachedProfile?.displayName || firebaseUser.email?.split('@')[0],
               photoURL: firebaseUser.photoURL || null,
               isLocal: false,
               isVerified,
@@ -148,8 +157,27 @@ export const AuthProvider = ({ children }) => {
 
             localStorage.removeItem('fuelpulse_local_user')
             setUser(cloudUser)
-            setProfile(p || { id: firebaseUser.uid, email: firebaseUser.email, displayName: cloudUser.displayName, isVerified })
+            setProfile(
+              cachedProfile || {
+                id: firebaseUser.uid,
+                email: firebaseUser.email,
+                displayName: cloudUser.displayName,
+                isVerified,
+              }
+            )
             setLoading(false)
+
+            // Refresh profile silently in background without blocking initial render
+            getProfile(firebaseUser.uid)
+              .then((freshProfile) => {
+                if (freshProfile) {
+                  setProfile(freshProfile)
+                  if (freshProfile.isVerified === true && !isVerified) {
+                    setUser((prev) => (prev ? { ...prev, isVerified: true } : prev))
+                  }
+                }
+              })
+              .catch(() => {})
 
             if (isVerified) {
               // Run cloud migration / recovery in background without blocking UI
@@ -186,8 +214,12 @@ export const AuthProvider = ({ children }) => {
             setLoading(false)
           }
         })
-        return unsub
+        return () => {
+          clearTimeout(authGuardTimer)
+          unsub()
+        }
       } catch (err) {
+        clearTimeout(authGuardTimer)
         console.warn('Firebase auth listener skipped:', err)
       }
     }

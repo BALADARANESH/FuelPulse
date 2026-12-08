@@ -10,6 +10,7 @@ export const ThreeDCrest = () => {
   const cardRef = useRef(null)
 
   const handleMove = (e) => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return
     const el = cardRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
@@ -83,6 +84,7 @@ const ThreeDHeroBanner = ({ vehicle, metrics, effectiveDistance }) => {
   const surfaceRef = useRef(null)
 
   const handleMouseMove = (e) => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return
     const el = surfaceRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()

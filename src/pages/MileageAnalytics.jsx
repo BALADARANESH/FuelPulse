@@ -158,11 +158,15 @@ const MileageAnalytics = () => {
       monthlyMap[groupKey].totalDistance += Number(t.distance) || 0
     })
 
-    const timeSeries = Object.values(monthlyMap).sort((a, b) => a.key.localeCompare(b.key))
+    const rawTimeSeries = Object.values(monthlyMap).sort((a, b) => a.key.localeCompare(b.key))
+    const timeSeries =
+      viewInterval === 'monthly' && rawTimeSeries.length <= 1 && metrics.chartTrends?.length > 1
+        ? metrics.chartTrends
+        : rawTimeSeries
 
     const costPerKmSeries = timeSeries.map((item) => ({
       ...item,
-      costPerKm: item.totalDistance > 0 ? Number((item.totalExpense / item.totalDistance).toFixed(2)) : 0,
+      costPerKm: item.costPerKm ?? (item.totalDistance > 0 ? Number((item.totalExpense / item.totalDistance).toFixed(2)) : 0),
     }))
 
     const vehiclePieData = Object.entries(vehicleSpendMap).map(([name, amount]) => ({
@@ -184,7 +188,7 @@ const MileageAnalytics = () => {
       stationPieData,
       yearlySeries,
     }
-  }, [filteredEntries, filteredTrips, vehicles, viewInterval])
+  }, [filteredEntries, filteredTrips, vehicles, viewInterval, metrics.chartTrends])
 
   if (loading) {
     return <LoadingSpinner text="Computing Recharts mileage analytics..." />
@@ -328,7 +332,7 @@ const MileageAnalytics = () => {
             <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">3. Mileage Performance (Full-to-Full)</h3>
           </div>
           <MonthlyMileageChart
-            data={metrics.monthlyTrends}
+            data={metrics.chartTrends || metrics.monthlyTrends}
             fuelType={targetVehicle?.fuelType}
           />
         </div>
