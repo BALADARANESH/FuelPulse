@@ -6,7 +6,7 @@ import RegisterForm from '../components/auth/RegisterForm'
 import VerifyCodeForm from '../components/auth/VerifyCodeForm'
 import ForgotPassword from '../components/auth/ForgotPassword'
 import logoIcon from '../assets/logo-icon.svg'
-import { ShieldCheck, Zap, BarChart2, Bell } from 'lucide-react'
+import { ShieldCheck, Zap, BarChart2, Bell, Cloud, CloudOff, ChevronDown, ChevronUp } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 const AuthPage = () => {
@@ -16,7 +16,10 @@ const AuthPage = () => {
     pendingRegistration,
     verifyRegistrationCode,
     resendRegistrationCode,
-    cancelRegistration
+    cancelRegistration,
+    isFirebaseConfigured,
+    cloudProject,
+    connectCloudSync,
   } = useAuth()
 
   const [mode, setMode] = useState(() => (pendingRegistration ? 'verify' : 'login'))
@@ -24,6 +27,8 @@ const AuthPage = () => {
     email: pendingRegistration?.email || '',
     code: pendingRegistration?.code || '',
   }))
+  const [showCloudSetup, setShowCloudSetup] = useState(false)
+  const [cloudInput, setCloudInput] = useState('')
 
   useEffect(() => {
     if (pendingRegistration) {
@@ -47,8 +52,8 @@ const AuthPage = () => {
     toast.success('Email verified successfully! Welcome to FuelPulse.')
   }
 
-  const handleResend = () => {
-    const newCode = resendRegistrationCode()
+  const handleResend = async () => {
+    const newCode = await resendRegistrationCode()
     if (newCode) {
       setVerifyState((prev) => ({ ...prev, code: newCode }))
       toast.success('New verification code sent!')
@@ -60,8 +65,20 @@ const AuthPage = () => {
     setMode('register')
   }
 
+  const handleConnectCloud = async (e) => {
+    e.preventDefault()
+    try {
+      const cfg = await connectCloudSync(cloudInput)
+      setCloudInput('')
+      setShowCloudSetup(false)
+      toast.success(`Cloud Sync connected to ${cfg.projectId}! Sign in or register to sync across devices.`)
+    } catch (err) {
+      toast.error(err.message || 'Invalid Firebase configuration.')
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-storm-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen bg-storm-950 flex flex-col justify-center py-10 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Background glow effects */}
       <div className="absolute top-1/4 -left-32 w-96 h-96 bg-electric-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 -right-32 w-96 h-96 bg-electric-400/10 rounded-full blur-3xl pointer-events-none" />
@@ -72,9 +89,65 @@ const AuthPage = () => {
         </div>
         <h1 className="text-3xl font-black text-white tracking-tight">FuelPulse</h1>
         <p className="text-sm text-electric-400 mt-1 font-semibold">Smart Fuel. Smarter Journeys.</p>
+
+        {/* Cloud Sync Status Pill */}
+        <div className="mt-3 flex justify-center">
+          {isFirebaseConfigured ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold">
+              <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Cloud Sync Active ({cloudProject?.projectId})</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowCloudSetup((s) => !s)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 hover:bg-amber-500/25 text-[11px] font-semibold transition-colors"
+            >
+              <CloudOff className="w-3.5 h-3.5 text-amber-400" />
+              <span>Local Device Mode · Connect Cloud Sync</span>
+              {showCloudSetup ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
+          )}
+        </div>
+
+        {/* Optional Quick Cloud Connect Panel */}
+        {!isFirebaseConfigured && showCloudSetup && (
+          <form
+            onSubmit={handleConnectCloud}
+            className="mt-3 p-3.5 rounded-2xl bg-storm-900/95 border border-storm-700 text-left space-y-2.5 shadow-xl"
+          >
+            <div className="text-xs font-bold text-white flex items-center gap-1.5">
+              <Cloud className="w-4 h-4 text-electric-400" />
+              <span>Connect Firebase Cloud Storage</span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Paste your Firebase Web App <code className="text-electric-300">firebaseConfig</code> snippet or JSON below so your vehicles & fuel entries sync across every phone and PC.
+            </p>
+            <textarea
+              rows={3}
+              required
+              value={cloudInput}
+              onChange={(e) => setCloudInput(e.target.value)}
+              placeholder={'{\n  apiKey: "AIza...",\n  authDomain: "...",\n  projectId: "..."\n}'}
+              className="input-field text-[11px] font-mono"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCloudSetup(false)}
+                className="text-xs text-slate-400 hover:text-white px-2.5 py-1"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary text-xs py-1.5 px-3">
+                Connect Cloud
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md z-10 px-4">
+      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md z-10 px-4">
         <div className="card shadow-2xl border-storm-700/80 bg-storm-900/95 backdrop-blur-xl">
           <div className="mb-6 border-b border-storm-800 pb-4">
             <h2 className="text-xl font-bold text-white">

@@ -8,15 +8,13 @@ import {
   updateDoc,
   deleteDoc,
   query,
-  where,
   orderBy,
   onSnapshot,
   serverTimestamp,
 } from 'firebase/firestore'
-import { db, isFirebaseConfigured } from './firebase'
+import { getDbInstance, isCloudReady } from './firebase'
 
-/* ================= LOCAL STORAGE FALLBACK ADAPTER ================= */
-// Allows the app to run completely out of the box with full reactivity even before Firebase keys are entered
+/* ================= LOCAL STORAGE CACHE & FALLBACK ADAPTER ================= */
 const listeners = new Map()
 
 const notify = (key, data) => {
@@ -26,7 +24,8 @@ const notify = (key, data) => {
   }
 }
 
-const getLocalCollection = (userId, colName) => {
+export const getLocalCollection = (userId, colName) => {
+  if (!userId) return []
   const key = `fuelpulse_${userId}_${colName}`
   try {
     const raw = localStorage.getItem(key)
@@ -36,7 +35,8 @@ const getLocalCollection = (userId, colName) => {
   }
 }
 
-const setLocalCollection = (userId, colName, items) => {
+export const setLocalCollection = (userId, colName, items) => {
+  if (!userId) return
   const key = `fuelpulse_${userId}_${colName}`
   try {
     localStorage.setItem(key, JSON.stringify(items))
@@ -57,7 +57,6 @@ const subscribeLocalCollection = (userId, colName, callback, filterFn = null) =>
   }
   listeners.get(key).add(handler)
 
-  // Initial emit
   const initial = getLocalCollection(userId, colName)
   handler(initial)
 
@@ -67,31 +66,54 @@ const subscribeLocalCollection = (userId, colName, callback, filterFn = null) =>
   }
 }
 
+const getTimeMs = (val) => {
+  if (!val) return 0
+  if (val?.toDate) return val.toDate().getTime()
+  const t = new Date(val).getTime()
+  return isNaN(t) ? 0 : t
+}
+
+const sortDescByField = (items, field = 'date') => {
+  return [...items].sort((a, b) => getTimeMs(b[field]) - getTimeMs(a[field]))
+}
+
 /* ================= USER PROFILE & PREFERENCES ================= */
 export const createProfile = async (userId, data) => {
-  if (isFirebaseConfigured && db) {
+  const key = `fuelpulse_${userId}_profile`
+  const localObj = { ...data, id: userId, updatedAt: new Date().toISOString() }
+  localStorage.setItem(key, JSON.stringify(localObj))
+
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId)
-      await setDoc(ref, {
-        ...data,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      }, { merge: true })
+      await setDoc(
+        ref,
+        {
+          ...data,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      )
       return
     } catch (err) {
       console.warn('Firestore fallback on createProfile:', err)
     }
   }
-  const key = `fuelpulse_${userId}_profile`
-  localStorage.setItem(key, JSON.stringify({ ...data, id: userId, updatedAt: new Date().toISOString() }))
 }
 
 export const getProfile = async (userId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId)
       const snap = await getDoc(ref)
-      if (snap.exists()) return { id: snap.id, ...snap.data() }
+      if (snap.exists()) {
+        const profileData = { id: snap.id, ...snap.data() }
+        localStorage.setItem(`fuelpulse_${userId}_profile`, JSON.stringify(profileData))
+        return profileData
+      }
     } catch (err) {
       console.warn('Firestore fallback on getProfile:', err)
     }
@@ -102,29 +124,43 @@ export const getProfile = async (userId) => {
 }
 
 export const updateProfile = async (userId, data) => {
-  if (isFirebaseConfigured && db) {
+  const current = (await getProfile(userId)) || {}
+  const key = `fuelpulse_${userId}_profile`
+  localStorage.setItem(
+    key,
+    JSON.stringify({ ...current, ...data, updatedAt: new Date().toISOString() })
+  )
+
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId)
-      await updateDoc(ref, {
-        ...data,
-        updatedAt: serverTimestamp(),
-      })
+      await setDoc(
+        ref,
+        {
+          ...data,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      )
       return
     } catch (err) {
       console.warn('Firestore fallback on updateProfile:', err)
     }
   }
-  const current = (await getProfile(userId)) || {}
-  const key = `fuelpulse_${userId}_profile`
-  localStorage.setItem(key, JSON.stringify({ ...current, ...data, updatedAt: new Date().toISOString() }))
 }
 
 export const getPreferences = async (userId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'meta', 'preferences')
       const snap = await getDoc(ref)
-      if (snap.exists()) return snap.data()
+      if (snap.exists()) {
+        const prefs = snap.data()
+        localStorage.setItem(`fuelpulse_${userId}_prefs`, JSON.stringify(prefs))
+        return prefs
+      }
     } catch (err) {
       console.warn('Firestore fallback on getPreferences:', err)
     }
@@ -135,7 +171,19 @@ export const getPreferences = async (userId) => {
 }
 
 export const updatePreferences = async (userId, data) => {
-  if (isFirebaseConfigured && db) {
+  const key = `fuelpulse_${userId}_prefs`
+  const current = (() => {
+    try {
+      const raw = localStorage.getItem(key)
+      return raw ? JSON.parse(raw) : {}
+    } catch {
+      return {}
+    }
+  })()
+  localStorage.setItem(key, JSON.stringify({ ...current, ...data }))
+
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'meta', 'preferences')
       await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true })
@@ -144,25 +192,29 @@ export const updatePreferences = async (userId, data) => {
       console.warn('Firestore fallback on updatePreferences:', err)
     }
   }
-  const key = `fuelpulse_${userId}_prefs`
-  localStorage.setItem(key, JSON.stringify(data))
 }
 
 /* ================= VEHICLES ================= */
 export const subscribeVehicles = (userId, callback) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
-      const q = query(
-        collection(db, 'users', userId, 'vehicles'),
-        orderBy('createdAt', 'desc')
+      const colRef = collection(db, 'users', userId, 'vehicles')
+      return onSnapshot(
+        colRef,
+        (snap) => {
+          const list = sortDescByField(
+            snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+            'createdAt'
+          )
+          setLocalCollection(userId, 'vehicles', list)
+          callback(list)
+        },
+        (err) => {
+          console.warn('Firestore subscribeVehicles error, falling back to local cache:', err)
+          callback(getLocalCollection(userId, 'vehicles'))
+        }
       )
-      return onSnapshot(q, (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-        callback(list)
-      }, (err) => {
-        console.warn('Firestore subscribeVehicles error, falling back to local store:', err)
-        return subscribeLocalCollection(userId, 'vehicles', callback)
-      })
     } catch (err) {
       console.warn('Firestore fallback on subscribeVehicles:', err)
     }
@@ -171,11 +223,16 @@ export const subscribeVehicles = (userId, callback) => {
 }
 
 export const getVehicles = async (userId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
-      const q = query(collection(db, 'users', userId, 'vehicles'), orderBy('createdAt', 'desc'))
-      const snap = await getDocs(q)
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      const snap = await getDocs(collection(db, 'users', userId, 'vehicles'))
+      const list = sortDescByField(
+        snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+        'createdAt'
+      )
+      setLocalCollection(userId, 'vehicles', list)
+      return list
     } catch (err) {
       console.warn('Firestore getVehicles fallback:', err)
     }
@@ -184,7 +241,8 @@ export const getVehicles = async (userId) => {
 }
 
 export const getVehicle = async (userId, vehicleId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'vehicles', vehicleId)
       const snap = await getDoc(ref)
@@ -200,6 +258,7 @@ export const getVehicle = async (userId, vehicleId) => {
 export const addVehicle = async (userId, vehicleData) => {
   const payload = {
     ...vehicleData,
+    regNumber: (vehicleData.regNumber || '').trim().toUpperCase(),
     currentOdometer: Number(vehicleData.currentOdometer || vehicleData.initialOdometer || 0),
     initialOdometer: Number(vehicleData.initialOdometer || 0),
     serviceIntervalKm: Number(vehicleData.serviceIntervalKm || 3000),
@@ -207,8 +266,22 @@ export const addVehicle = async (userId, vehicleData) => {
     tankCapacity: Number(vehicleData.tankCapacity || 0),
   }
 
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
+      if (vehicleData.id) {
+        const ref = doc(db, 'users', userId, 'vehicles', vehicleData.id)
+        await setDoc(
+          ref,
+          {
+            ...payload,
+            createdAt: vehicleData.createdAt || serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        )
+        return vehicleData.id
+      }
       const colRef = collection(db, 'users', userId, 'vehicles')
       const docRef = await addDoc(colRef, {
         ...payload,
@@ -222,22 +295,33 @@ export const addVehicle = async (userId, vehicleData) => {
   }
 
   const list = getLocalCollection(userId, 'vehicles')
-  const newId = 'veh_' + Date.now() + Math.random().toString(36).substring(2, 6)
-  const newVeh = { id: newId, ...payload, createdAt: new Date().toISOString() }
-  setLocalCollection(userId, 'vehicles', [newVeh, ...list])
+  const newId = vehicleData.id || 'veh_' + Date.now() + Math.random().toString(36).substring(2, 6)
+  const existingIdx = list.findIndex((v) => v.id === newId)
+  const newVeh = { id: newId, ...payload, createdAt: vehicleData.createdAt || new Date().toISOString() }
+  if (existingIdx >= 0) {
+    const updated = [...list]
+    updated[existingIdx] = { ...updated[existingIdx], ...newVeh }
+    setLocalCollection(userId, 'vehicles', updated)
+  } else {
+    setLocalCollection(userId, 'vehicles', [newVeh, ...list])
+  }
   return newId
 }
 
 export const updateVehicle = async (userId, vehicleId, vehicleData) => {
   const updatePayload = { ...vehicleData }
+  if (updatePayload.regNumber !== undefined) {
+    updatePayload.regNumber = String(updatePayload.regNumber).trim().toUpperCase()
+  }
   if (updatePayload.currentOdometer !== undefined) {
     updatePayload.currentOdometer = Number(updatePayload.currentOdometer)
   }
 
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'vehicles', vehicleId)
-      await updateDoc(ref, { ...updatePayload, updatedAt: serverTimestamp() })
+      await setDoc(ref, { ...updatePayload, updatedAt: serverTimestamp() }, { merge: true })
       return
     } catch (err) {
       console.warn('Firestore updateVehicle fallback:', err)
@@ -245,12 +329,15 @@ export const updateVehicle = async (userId, vehicleId, vehicleData) => {
   }
 
   const list = getLocalCollection(userId, 'vehicles')
-  const updated = list.map((v) => (v.id === vehicleId ? { ...v, ...updatePayload, updatedAt: new Date().toISOString() } : v))
+  const updated = list.map((v) =>
+    v.id === vehicleId ? { ...v, ...updatePayload, updatedAt: new Date().toISOString() } : v
+  )
   setLocalCollection(userId, 'vehicles', updated)
 }
 
 export const deleteVehicle = async (userId, vehicleId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'vehicles', vehicleId)
       await deleteDoc(ref)
@@ -266,22 +353,27 @@ export const deleteVehicle = async (userId, vehicleId) => {
 /* ================= FUEL ENTRIES ================= */
 export const subscribeFuelEntries = (userId, vehicleId, callback) => {
   const filterFn = vehicleId ? (e) => e.vehicleId === vehicleId : null
+  const db = getDbInstance()
 
-  if (isFirebaseConfigured && db) {
+  if (isCloudReady() && db) {
     try {
-      let q
-      if (vehicleId) {
-        q = query(collection(db, 'users', userId, 'fuel_entries'), where('vehicleId', '==', vehicleId), orderBy('date', 'desc'))
-      } else {
-        q = query(collection(db, 'users', userId, 'fuel_entries'), orderBy('date', 'desc'))
-      }
-      return onSnapshot(q, (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-        callback(list)
-      }, (err) => {
-        console.warn('Firestore subscribeFuelEntries error, fallback to local store:', err)
-        return subscribeLocalCollection(userId, 'fuel_entries', callback, filterFn)
-      })
+      const colRef = collection(db, 'users', userId, 'fuel_entries')
+      return onSnapshot(
+        colRef,
+        (snap) => {
+          const allList = sortDescByField(
+            snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+            'date'
+          )
+          setLocalCollection(userId, 'fuel_entries', allList)
+          callback(filterFn ? allList.filter(filterFn) : allList)
+        },
+        (err) => {
+          console.warn('Firestore subscribeFuelEntries error, fallback to local cache:', err)
+          const cached = getLocalCollection(userId, 'fuel_entries')
+          callback(filterFn ? cached.filter(filterFn) : cached)
+        }
+      )
     } catch (err) {
       console.warn('Firestore subscribeFuelEntries fallback:', err)
     }
@@ -291,13 +383,16 @@ export const subscribeFuelEntries = (userId, vehicleId, callback) => {
 }
 
 export const getFuelEntries = async (userId, vehicleId = null) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
-      let q = vehicleId
-        ? query(collection(db, 'users', userId, 'fuel_entries'), where('vehicleId', '==', vehicleId), orderBy('date', 'desc'))
-        : query(collection(db, 'users', userId, 'fuel_entries'), orderBy('date', 'desc'))
-      const snap = await getDocs(q)
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      const snap = await getDocs(collection(db, 'users', userId, 'fuel_entries'))
+      const allList = sortDescByField(
+        snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+        'date'
+      )
+      setLocalCollection(userId, 'fuel_entries', allList)
+      return vehicleId ? allList.filter((e) => e.vehicleId === vehicleId) : allList
     } catch (err) {
       console.warn('Firestore getFuelEntries fallback:', err)
     }
@@ -306,7 +401,7 @@ export const getFuelEntries = async (userId, vehicleId = null) => {
   return vehicleId ? list.filter((e) => e.vehicleId === vehicleId) : list
 }
 
-export const addFuelEntry = async (userId, entryData) => {
+export const addFuelEntry = async (userId, entryData, options = {}) => {
   const payload = {
     ...entryData,
     quantity: Number(entryData.quantity),
@@ -315,20 +410,36 @@ export const addFuelEntry = async (userId, entryData) => {
     odometer: Number(entryData.odometer),
   }
 
-  // Update vehicle current odometer if higher
-  try {
-    const vehicle = await getVehicle(userId, entryData.vehicleId)
-    if (vehicle && Number(entryData.odometer) > Number(vehicle.currentOdometer || 0)) {
-      await updateVehicle(userId, entryData.vehicleId, {
-        currentOdometer: Number(entryData.odometer),
-      })
+  // Update vehicle current odometer if higher (unless skipped during historical restore)
+  if (!options.skipOdometerSync) {
+    try {
+      const vehicle = await getVehicle(userId, entryData.vehicleId)
+      if (vehicle && Number(entryData.odometer) > Number(vehicle.currentOdometer || 0)) {
+        await updateVehicle(userId, entryData.vehicleId, {
+          currentOdometer: Number(entryData.odometer),
+        })
+      }
+    } catch (err) {
+      console.warn('Odometer sync warning:', err)
     }
-  } catch (err) {
-    console.warn('Odometer sync warning:', err)
   }
 
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
+      if (entryData.id) {
+        const ref = doc(db, 'users', userId, 'fuel_entries', entryData.id)
+        await setDoc(
+          ref,
+          {
+            ...payload,
+            createdAt: entryData.createdAt || serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        )
+        return entryData.id
+      }
       const colRef = collection(db, 'users', userId, 'fuel_entries')
       const docRef = await addDoc(colRef, {
         ...payload,
@@ -342,9 +453,16 @@ export const addFuelEntry = async (userId, entryData) => {
   }
 
   const list = getLocalCollection(userId, 'fuel_entries')
-  const newId = 'fuel_' + Date.now() + Math.random().toString(36).substring(2, 6)
-  const newEntry = { id: newId, ...payload, createdAt: new Date().toISOString() }
-  setLocalCollection(userId, 'fuel_entries', [newEntry, ...list])
+  const newId = entryData.id || 'fuel_' + Date.now() + Math.random().toString(36).substring(2, 6)
+  const existingIdx = list.findIndex((e) => e.id === newId)
+  const newEntry = { id: newId, ...payload, createdAt: entryData.createdAt || new Date().toISOString() }
+  if (existingIdx >= 0) {
+    const updated = [...list]
+    updated[existingIdx] = { ...updated[existingIdx], ...newEntry }
+    setLocalCollection(userId, 'fuel_entries', sortDescByField(updated, 'date'))
+  } else {
+    setLocalCollection(userId, 'fuel_entries', sortDescByField([newEntry, ...list], 'date'))
+  }
   return newId
 }
 
@@ -357,10 +475,11 @@ export const updateFuelEntry = async (userId, entryId, entryData) => {
     odometer: Number(entryData.odometer),
   }
 
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'fuel_entries', entryId)
-      await updateDoc(ref, { ...payload, updatedAt: serverTimestamp() })
+      await setDoc(ref, { ...payload, updatedAt: serverTimestamp() }, { merge: true })
       return
     } catch (err) {
       console.warn('Firestore updateFuelEntry fallback:', err)
@@ -368,12 +487,15 @@ export const updateFuelEntry = async (userId, entryId, entryData) => {
   }
 
   const list = getLocalCollection(userId, 'fuel_entries')
-  const updated = list.map((e) => (e.id === entryId ? { ...e, ...payload, updatedAt: new Date().toISOString() } : e))
+  const updated = list.map((e) =>
+    e.id === entryId ? { ...e, ...payload, updatedAt: new Date().toISOString() } : e
+  )
   setLocalCollection(userId, 'fuel_entries', updated)
 }
 
 export const deleteFuelEntry = async (userId, entryId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'fuel_entries', entryId)
       await deleteDoc(ref)
@@ -389,19 +511,27 @@ export const deleteFuelEntry = async (userId, entryId) => {
 /* ================= TRIPS ================= */
 export const subscribeTrips = (userId, vehicleId, callback) => {
   const filterFn = vehicleId ? (t) => t.vehicleId === vehicleId : null
+  const db = getDbInstance()
 
-  if (isFirebaseConfigured && db) {
+  if (isCloudReady() && db) {
     try {
-      let q = vehicleId
-        ? query(collection(db, 'users', userId, 'trips'), where('vehicleId', '==', vehicleId), orderBy('date', 'desc'))
-        : query(collection(db, 'users', userId, 'trips'), orderBy('date', 'desc'))
-      return onSnapshot(q, (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-        callback(list)
-      }, (err) => {
-        console.warn('Firestore subscribeTrips fallback:', err)
-        return subscribeLocalCollection(userId, 'trips', callback, filterFn)
-      })
+      const colRef = collection(db, 'users', userId, 'trips')
+      return onSnapshot(
+        colRef,
+        (snap) => {
+          const allList = sortDescByField(
+            snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+            'date'
+          )
+          setLocalCollection(userId, 'trips', allList)
+          callback(filterFn ? allList.filter(filterFn) : allList)
+        },
+        (err) => {
+          console.warn('Firestore subscribeTrips fallback:', err)
+          const cached = getLocalCollection(userId, 'trips')
+          callback(filterFn ? cached.filter(filterFn) : cached)
+        }
+      )
     } catch (err) {
       console.warn('Firestore subscribeTrips fallback:', err)
     }
@@ -411,13 +541,16 @@ export const subscribeTrips = (userId, vehicleId, callback) => {
 }
 
 export const getTrips = async (userId, vehicleId = null) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
-      let q = vehicleId
-        ? query(collection(db, 'users', userId, 'trips'), where('vehicleId', '==', vehicleId), orderBy('date', 'desc'))
-        : query(collection(db, 'users', userId, 'trips'), orderBy('date', 'desc'))
-      const snap = await getDocs(q)
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      const snap = await getDocs(collection(db, 'users', userId, 'trips'))
+      const allList = sortDescByField(
+        snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+        'date'
+      )
+      setLocalCollection(userId, 'trips', allList)
+      return vehicleId ? allList.filter((t) => t.vehicleId === vehicleId) : allList
     } catch (err) {
       console.warn('Firestore getTrips fallback:', err)
     }
@@ -426,10 +559,10 @@ export const getTrips = async (userId, vehicleId = null) => {
   return vehicleId ? list.filter((t) => t.vehicleId === vehicleId) : list
 }
 
-export const addTrip = async (userId, tripData) => {
+export const addTrip = async (userId, tripData, options = {}) => {
   const startOdo = Number(tripData.startOdometer)
   const endOdo = Number(tripData.endOdometer)
-  const distance = endOdo - startOdo
+  const distance = tripData.distance !== undefined ? Number(tripData.distance) : endOdo - startOdo
 
   const payload = {
     ...tripData,
@@ -438,20 +571,35 @@ export const addTrip = async (userId, tripData) => {
     distance: distance > 0 ? distance : 0,
   }
 
-  // Update vehicle current odometer if higher
-  try {
-    const vehicle = await getVehicle(userId, tripData.vehicleId)
-    if (vehicle && endOdo > Number(vehicle.currentOdometer || 0)) {
-      await updateVehicle(userId, tripData.vehicleId, {
-        currentOdometer: endOdo,
-      })
+  if (!options.skipOdometerSync) {
+    try {
+      const vehicle = await getVehicle(userId, tripData.vehicleId)
+      if (vehicle && endOdo > Number(vehicle.currentOdometer || 0)) {
+        await updateVehicle(userId, tripData.vehicleId, {
+          currentOdometer: endOdo,
+        })
+      }
+    } catch (err) {
+      console.warn('Trip vehicle sync warning:', err)
     }
-  } catch (err) {
-    console.warn('Trip vehicle sync warning:', err)
   }
 
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
+      if (tripData.id) {
+        const ref = doc(db, 'users', userId, 'trips', tripData.id)
+        await setDoc(
+          ref,
+          {
+            ...payload,
+            createdAt: tripData.createdAt || serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        )
+        return tripData.id
+      }
       const colRef = collection(db, 'users', userId, 'trips')
       const docRef = await addDoc(colRef, {
         ...payload,
@@ -465,9 +613,16 @@ export const addTrip = async (userId, tripData) => {
   }
 
   const list = getLocalCollection(userId, 'trips')
-  const newId = 'trip_' + Date.now() + Math.random().toString(36).substring(2, 6)
-  const newTrip = { id: newId, ...payload, createdAt: new Date().toISOString() }
-  setLocalCollection(userId, 'trips', [newTrip, ...list])
+  const newId = tripData.id || 'trip_' + Date.now() + Math.random().toString(36).substring(2, 6)
+  const existingIdx = list.findIndex((t) => t.id === newId)
+  const newTrip = { id: newId, ...payload, createdAt: tripData.createdAt || new Date().toISOString() }
+  if (existingIdx >= 0) {
+    const updated = [...list]
+    updated[existingIdx] = { ...updated[existingIdx], ...newTrip }
+    setLocalCollection(userId, 'trips', updated)
+  } else {
+    setLocalCollection(userId, 'trips', [newTrip, ...list])
+  }
   return newId
 }
 
@@ -483,10 +638,11 @@ export const updateTrip = async (userId, tripId, tripData) => {
     distance: distance > 0 ? distance : 0,
   }
 
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'trips', tripId)
-      await updateDoc(ref, { ...payload, updatedAt: serverTimestamp() })
+      await setDoc(ref, { ...payload, updatedAt: serverTimestamp() }, { merge: true })
       return
     } catch (err) {
       console.warn('Firestore updateTrip fallback:', err)
@@ -494,12 +650,15 @@ export const updateTrip = async (userId, tripId, tripData) => {
   }
 
   const list = getLocalCollection(userId, 'trips')
-  const updated = list.map((t) => (t.id === tripId ? { ...t, ...payload, updatedAt: new Date().toISOString() } : t))
+  const updated = list.map((t) =>
+    t.id === tripId ? { ...t, ...payload, updatedAt: new Date().toISOString() } : t
+  )
   setLocalCollection(userId, 'trips', updated)
 }
 
 export const deleteTrip = async (userId, tripId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'trips', tripId)
       await deleteDoc(ref)
@@ -515,19 +674,27 @@ export const deleteTrip = async (userId, tripId) => {
 /* ================= SERVICE RECORDS ================= */
 export const subscribeServiceRecords = (userId, vehicleId, callback) => {
   const filterFn = vehicleId ? (s) => s.vehicleId === vehicleId : null
+  const db = getDbInstance()
 
-  if (isFirebaseConfigured && db) {
+  if (isCloudReady() && db) {
     try {
-      let q = vehicleId
-        ? query(collection(db, 'users', userId, 'service_records'), where('vehicleId', '==', vehicleId), orderBy('serviceDate', 'desc'))
-        : query(collection(db, 'users', userId, 'service_records'), orderBy('serviceDate', 'desc'))
-      return onSnapshot(q, (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-        callback(list)
-      }, (err) => {
-        console.warn('Firestore subscribeServiceRecords fallback:', err)
-        return subscribeLocalCollection(userId, 'service_records', callback, filterFn)
-      })
+      const colRef = collection(db, 'users', userId, 'service_records')
+      return onSnapshot(
+        colRef,
+        (snap) => {
+          const allList = sortDescByField(
+            snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+            'serviceDate'
+          )
+          setLocalCollection(userId, 'service_records', allList)
+          callback(filterFn ? allList.filter(filterFn) : allList)
+        },
+        (err) => {
+          console.warn('Firestore subscribeServiceRecords fallback:', err)
+          const cached = getLocalCollection(userId, 'service_records')
+          callback(filterFn ? cached.filter(filterFn) : cached)
+        }
+      )
     } catch (err) {
       console.warn('Firestore subscribeServiceRecords fallback:', err)
     }
@@ -537,13 +704,16 @@ export const subscribeServiceRecords = (userId, vehicleId, callback) => {
 }
 
 export const getServiceRecords = async (userId, vehicleId = null) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
-      let q = vehicleId
-        ? query(collection(db, 'users', userId, 'service_records'), where('vehicleId', '==', vehicleId), orderBy('serviceDate', 'desc'))
-        : query(collection(db, 'users', userId, 'service_records'), orderBy('serviceDate', 'desc'))
-      const snap = await getDocs(q)
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      const snap = await getDocs(collection(db, 'users', userId, 'service_records'))
+      const allList = sortDescByField(
+        snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+        'serviceDate'
+      )
+      setLocalCollection(userId, 'service_records', allList)
+      return vehicleId ? allList.filter((s) => s.vehicleId === vehicleId) : allList
     } catch (err) {
       console.warn('Firestore getServiceRecords fallback:', err)
     }
@@ -552,10 +722,10 @@ export const getServiceRecords = async (userId, vehicleId = null) => {
   return vehicleId ? list.filter((s) => s.vehicleId === vehicleId) : list
 }
 
-export const addServiceRecord = async (userId, serviceData) => {
+export const addServiceRecord = async (userId, serviceData, options = {}) => {
   const odo = Number(serviceData.odometer)
   const interval = Number(serviceData.serviceIntervalKm || 3000)
-  const nextOdo = Number(serviceData.nextServiceOdometer || (odo + interval))
+  const nextOdo = Number(serviceData.nextServiceOdometer || odo + interval)
 
   const payload = {
     ...serviceData,
@@ -565,21 +735,37 @@ export const addServiceRecord = async (userId, serviceData) => {
     cost: Number(serviceData.cost || 0),
   }
 
-  try {
-    const vehicle = await getVehicle(userId, serviceData.vehicleId)
-    if (vehicle) {
-      const updateObj = { lastServiceOdometer: odo }
-      if (odo > Number(vehicle.currentOdometer || 0)) {
-        updateObj.currentOdometer = odo
+  if (!options.skipOdometerSync) {
+    try {
+      const vehicle = await getVehicle(userId, serviceData.vehicleId)
+      if (vehicle) {
+        const updateObj = { lastServiceOdometer: odo }
+        if (odo > Number(vehicle.currentOdometer || 0)) {
+          updateObj.currentOdometer = odo
+        }
+        await updateVehicle(userId, serviceData.vehicleId, updateObj)
       }
-      await updateVehicle(userId, serviceData.vehicleId, updateObj)
+    } catch (err) {
+      console.warn('Service vehicle sync warning:', err)
     }
-  } catch (err) {
-    console.warn('Service vehicle sync warning:', err)
   }
 
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
+      if (serviceData.id) {
+        const ref = doc(db, 'users', userId, 'service_records', serviceData.id)
+        await setDoc(
+          ref,
+          {
+            ...payload,
+            createdAt: serviceData.createdAt || serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        )
+        return serviceData.id
+      }
       const colRef = collection(db, 'users', userId, 'service_records')
       const docRef = await addDoc(colRef, {
         ...payload,
@@ -593,9 +779,16 @@ export const addServiceRecord = async (userId, serviceData) => {
   }
 
   const list = getLocalCollection(userId, 'service_records')
-  const newId = 'srv_' + Date.now() + Math.random().toString(36).substring(2, 6)
-  const newRec = { id: newId, ...payload, createdAt: new Date().toISOString() }
-  setLocalCollection(userId, 'service_records', [newRec, ...list])
+  const newId = serviceData.id || 'srv_' + Date.now() + Math.random().toString(36).substring(2, 6)
+  const existingIdx = list.findIndex((r) => r.id === newId)
+  const newRec = { id: newId, ...payload, createdAt: serviceData.createdAt || new Date().toISOString() }
+  if (existingIdx >= 0) {
+    const updated = [...list]
+    updated[existingIdx] = { ...updated[existingIdx], ...newRec }
+    setLocalCollection(userId, 'service_records', updated)
+  } else {
+    setLocalCollection(userId, 'service_records', [newRec, ...list])
+  }
   return newId
 }
 
@@ -608,10 +801,11 @@ export const updateServiceRecord = async (userId, recordId, serviceData) => {
     cost: Number(serviceData.cost || 0),
   }
 
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'service_records', recordId)
-      await updateDoc(ref, { ...payload, updatedAt: serverTimestamp() })
+      await setDoc(ref, { ...payload, updatedAt: serverTimestamp() }, { merge: true })
       return
     } catch (err) {
       console.warn('Firestore updateServiceRecord fallback:', err)
@@ -619,12 +813,15 @@ export const updateServiceRecord = async (userId, recordId, serviceData) => {
   }
 
   const list = getLocalCollection(userId, 'service_records')
-  const updated = list.map((r) => (r.id === recordId ? { ...r, ...payload, updatedAt: new Date().toISOString() } : r))
+  const updated = list.map((r) =>
+    r.id === recordId ? { ...r, ...payload, updatedAt: new Date().toISOString() } : r
+  )
   setLocalCollection(userId, 'service_records', updated)
 }
 
 export const deleteServiceRecord = async (userId, recordId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'service_records', recordId)
       await deleteDoc(ref)
@@ -645,18 +842,23 @@ const DEFAULT_STATIONS = [
 ]
 
 export const subscribeFuelStations = (userId, callback) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
-      const q = query(collection(db, 'users', userId, 'fuel_stations'), orderBy('createdAt', 'desc'))
-      return onSnapshot(q, (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-        callback(list.length > 0 ? list : DEFAULT_STATIONS)
-      }, (err) => {
-        console.warn('Firestore subscribeFuelStations fallback:', err)
-        return subscribeLocalCollection(userId, 'fuel_stations', (items) => {
+      const colRef = collection(db, 'users', userId, 'fuel_stations')
+      return onSnapshot(
+        colRef,
+        (snap) => {
+          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          if (list.length > 0) setLocalCollection(userId, 'fuel_stations', list)
+          callback(list.length > 0 ? list : DEFAULT_STATIONS)
+        },
+        (err) => {
+          console.warn('Firestore subscribeFuelStations fallback:', err)
+          const items = getLocalCollection(userId, 'fuel_stations')
           callback(items.length > 0 ? items : DEFAULT_STATIONS)
-        })
-      })
+        }
+      )
     } catch (err) {
       console.warn('Firestore subscribeFuelStations fallback:', err)
     }
@@ -668,10 +870,10 @@ export const subscribeFuelStations = (userId, callback) => {
 }
 
 export const getFuelStations = async (userId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
-      const q = query(collection(db, 'users', userId, 'fuel_stations'), orderBy('createdAt', 'desc'))
-      const snap = await getDocs(q)
+      const snap = await getDocs(collection(db, 'users', userId, 'fuel_stations'))
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
       return list.length > 0 ? list : DEFAULT_STATIONS
     } catch (err) {
@@ -683,8 +885,22 @@ export const getFuelStations = async (userId) => {
 }
 
 export const addFuelStation = async (userId, stationData) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
+      if (stationData.id) {
+        const ref = doc(db, 'users', userId, 'fuel_stations', stationData.id)
+        await setDoc(
+          ref,
+          {
+            ...stationData,
+            createdAt: stationData.createdAt || serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        )
+        return stationData.id
+      }
       const colRef = collection(db, 'users', userId, 'fuel_stations')
       const docRef = await addDoc(colRef, {
         ...stationData,
@@ -698,17 +914,26 @@ export const addFuelStation = async (userId, stationData) => {
   }
 
   const list = getLocalCollection(userId, 'fuel_stations')
-  const newId = 'stn_' + Date.now() + Math.random().toString(36).substring(2, 6)
-  const newStn = { id: newId, ...stationData, createdAt: new Date().toISOString() }
-  setLocalCollection(userId, 'fuel_stations', [newStn, ...(list.length ? list : DEFAULT_STATIONS)])
+  const baseList = list.length ? list : DEFAULT_STATIONS
+  const newId = stationData.id || 'stn_' + Date.now() + Math.random().toString(36).substring(2, 6)
+  const existingIdx = baseList.findIndex((s) => s.id === newId)
+  const newStn = { id: newId, ...stationData, createdAt: stationData.createdAt || new Date().toISOString() }
+  if (existingIdx >= 0) {
+    const updated = [...baseList]
+    updated[existingIdx] = { ...updated[existingIdx], ...newStn }
+    setLocalCollection(userId, 'fuel_stations', updated)
+  } else {
+    setLocalCollection(userId, 'fuel_stations', [newStn, ...baseList])
+  }
   return newId
 }
 
 export const updateFuelStation = async (userId, stationId, stationData) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'fuel_stations', stationId)
-      await updateDoc(ref, { ...stationData, updatedAt: serverTimestamp() })
+      await setDoc(ref, { ...stationData, updatedAt: serverTimestamp() }, { merge: true })
       return
     } catch (err) {
       console.warn('Firestore updateFuelStation fallback:', err)
@@ -717,12 +942,15 @@ export const updateFuelStation = async (userId, stationId, stationData) => {
 
   const list = getLocalCollection(userId, 'fuel_stations')
   const source = list.length ? list : DEFAULT_STATIONS
-  const updated = source.map((s) => (s.id === stationId ? { ...s, ...stationData, updatedAt: new Date().toISOString() } : s))
+  const updated = source.map((s) =>
+    s.id === stationId ? { ...s, ...stationData, updatedAt: new Date().toISOString() } : s
+  )
   setLocalCollection(userId, 'fuel_stations', updated)
 }
 
 export const deleteFuelStation = async (userId, stationId) => {
-  if (isFirebaseConfigured && db) {
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'fuel_stations', stationId)
       await deleteDoc(ref)
@@ -734,4 +962,156 @@ export const deleteFuelStation = async (userId, stationId) => {
   const list = getLocalCollection(userId, 'fuel_stations')
   const source = list.length ? list : DEFAULT_STATIONS
   setLocalCollection(userId, 'fuel_stations', source.filter((s) => s.id !== stationId))
+}
+
+/* ================= CLOUD SYNC MIGRATION & BACKUP ================= */
+
+/**
+ * Migrate any local browser data (e.g. from local UID(s)) into Cloud Firestore for cloudUserId
+ */
+export const migrateLocalDataToCloud = async (cloudUserId, sourceLocalUids = []) => {
+  const db = getDbInstance()
+  if (!isCloudReady() || !db || !cloudUserId) return { migratedCount: 0 }
+
+  // Also check cloudUserId's own local cache in case user saved offline while signed in
+  const uidsToScan = Array.from(new Set([...sourceLocalUids, cloudUserId].filter(Boolean)))
+  let migratedCount = 0
+
+  for (const srcUid of uidsToScan) {
+    const vehicles = getLocalCollection(srcUid, 'vehicles')
+    for (const v of vehicles) {
+      if (!v?.id) continue
+      await setDoc(
+        doc(db, 'users', cloudUserId, 'vehicles', v.id),
+        { ...v, updatedAt: serverTimestamp() },
+        { merge: true }
+      )
+      migratedCount++
+    }
+
+    const fuelEntries = getLocalCollection(srcUid, 'fuel_entries')
+    for (const e of fuelEntries) {
+      if (!e?.id) continue
+      await setDoc(
+        doc(db, 'users', cloudUserId, 'fuel_entries', e.id),
+        { ...e, updatedAt: serverTimestamp() },
+        { merge: true }
+      )
+      migratedCount++
+    }
+
+    const trips = getLocalCollection(srcUid, 'trips')
+    for (const t of trips) {
+      if (!t?.id) continue
+      await setDoc(
+        doc(db, 'users', cloudUserId, 'trips', t.id),
+        { ...t, updatedAt: serverTimestamp() },
+        { merge: true }
+      )
+      migratedCount++
+    }
+
+    const services = getLocalCollection(srcUid, 'service_records')
+    for (const s of services) {
+      if (!s?.id) continue
+      await setDoc(
+        doc(db, 'users', cloudUserId, 'service_records', s.id),
+        { ...s, updatedAt: serverTimestamp() },
+        { merge: true }
+      )
+      migratedCount++
+    }
+
+    const stations = getLocalCollection(srcUid, 'fuel_stations')
+    for (const st of stations) {
+      if (!st?.id) continue
+      await setDoc(
+        doc(db, 'users', cloudUserId, 'fuel_stations', st.id),
+        { ...st, updatedAt: serverTimestamp() },
+        { merge: true }
+      )
+      migratedCount++
+    }
+  }
+
+  return { migratedCount }
+}
+
+/**
+ * Export complete user dataset as a portable JSON object
+ */
+export const exportAllUserData = async (userId) => {
+  const [profile, preferences, vehicles, fuelEntries, trips, serviceRecords, fuelStations] =
+    await Promise.all([
+      getProfile(userId),
+      getPreferences(userId),
+      getVehicles(userId),
+      getFuelEntries(userId),
+      getTrips(userId),
+      getServiceRecords(userId),
+      getFuelStations(userId),
+    ])
+
+  return {
+    app: 'FuelPulse',
+    schemaVersion: 2,
+    exportedAt: new Date().toISOString(),
+    profile,
+    preferences,
+    vehicles,
+    fuelEntries,
+    trips,
+    serviceRecords,
+    fuelStations,
+  }
+}
+
+/**
+ * Import & merge complete user dataset into active storage (Cloud Firestore or Local)
+ */
+export const importAllUserData = async (userId, backupData) => {
+  if (!userId || !backupData) throw new Error('Invalid backup data.')
+
+  let importedCount = 0
+
+  if (Array.isArray(backupData.vehicles)) {
+    for (const v of backupData.vehicles) {
+      await addVehicle(userId, v)
+      importedCount++
+    }
+  }
+
+  if (Array.isArray(backupData.fuelEntries)) {
+    for (const e of backupData.fuelEntries) {
+      await addFuelEntry(userId, e, { skipOdometerSync: true })
+      importedCount++
+    }
+  }
+
+  if (Array.isArray(backupData.trips)) {
+    for (const t of backupData.trips) {
+      await addTrip(userId, t, { skipOdometerSync: true })
+      importedCount++
+    }
+  }
+
+  if (Array.isArray(backupData.serviceRecords)) {
+    for (const s of backupData.serviceRecords) {
+      await addServiceRecord(userId, s, { skipOdometerSync: true })
+      importedCount++
+    }
+  }
+
+  if (Array.isArray(backupData.fuelStations)) {
+    for (const st of backupData.fuelStations) {
+      await addFuelStation(userId, st)
+      importedCount++
+    }
+  }
+
+  if (backupData.preferences) {
+    await updatePreferences(userId, backupData.preferences)
+  }
+
+  return { importedCount }
 }

@@ -1,50 +1,83 @@
-import { useState, useEffect } from 'react'
-import { RefreshCw, Sparkles, X, CheckCircle2 } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { RefreshCw, Sparkles, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 const OTAUpdatePrompt = () => {
   const [needRefresh, setNeedRefresh] = useState(false)
+  const waitingWorkerRef = useRef(null)
 
   useEffect(() => {
-    // Only in browser environment with Service Worker support
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
 
     let refreshing = false
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const onControllerChange = () => {
       if (!refreshing) {
         refreshing = true
         window.location.reload()
       }
-    })
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange)
 
-    // Listen for Service Worker updates
+    let intervalId = null
+    let regRef = null
+
+    const triggerCheck = () => {
+      if (regRef) {
+        regRef.update().catch(() => {})
+      }
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        triggerCheck()
+      }
+    }
+
     navigator.serviceWorker.getRegistration().then((reg) => {
       if (!reg) return
+      regRef = reg
+
+      // If an update is already waiting
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        waitingWorkerRef.current = reg.waiting
+        setNeedRefresh(true)
+      }
 
       reg.addEventListener('updatefound', () => {
         const newWorker = reg.installing
         if (!newWorker) return
         newWorker.addEventListener('statechange', () => {
           if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            waitingWorkerRef.current = newWorker
             setNeedRefresh(true)
-            toast('🚀 New FuelPulse update downloaded Over-The-Air! Click to apply.', {
+            toast('New FuelPulse update downloaded Over-The-Air! Tap Update Now.', {
+              icon: '🚀',
               duration: 8000,
             })
           }
         })
       })
 
-      // Periodically check for updates (every 30 minutes)
-      const interval = setInterval(() => {
-        reg.update().catch(() => {})
-      }, 30 * 60 * 1000)
-
-      return () => clearInterval(interval)
+      // Check immediately, on focus/online, and every 15 minutes
+      triggerCheck()
+      document.addEventListener('visibilitychange', onVisibilityChange)
+      window.addEventListener('online', triggerCheck)
+      intervalId = setInterval(triggerCheck, 15 * 60 * 1000)
     })
+
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('online', triggerCheck)
+      if (intervalId) clearInterval(intervalId)
+    }
   }, [])
 
   const handleApplyUpdate = () => {
-    window.location.reload()
+    if (waitingWorkerRef.current) {
+      waitingWorkerRef.current.postMessage({ type: 'SKIP_WAITING' })
+    }
+    setTimeout(() => window.location.reload(), 300)
   }
 
   if (!needRefresh) return null

@@ -6,13 +6,15 @@ dayjs.extend(isBetween)
 
 import {
   DollarSign, Fuel, Gauge, TrendingUp, Route,
-  Calendar, MapPin, Wrench, Plus, ArrowRight, Zap, Shield
+  Calendar, MapPin, Wrench, Plus, ArrowRight, Zap, Shield, Cloud, History
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useVehicle } from '../context/VehicleContext'
 import {
   subscribeFuelEntries, subscribeTrips, subscribeServiceRecords, subscribeFuelStations
 } from '../lib/firestore'
+import { restoreBulletPdfData } from '../lib/dataRecovery'
+import toast from 'react-hot-toast'
 import { calculateMileageMetrics } from '../lib/mileageEngine'
 import { formatCurrency, formatDistance, formatQuantity, formatMileage } from '../lib/formatters'
 import StatCard from '../components/ui/StatCard'
@@ -151,16 +153,53 @@ const Dashboard = () => {
 
   return (
     <div className="space-y-6">
-      {/* Offline / Local Mode Notice */}
-      {!isFirebaseConfigured && (
-        <div className="p-3 bg-electric-500/10 border border-electric-500/20 rounded-xl flex items-center justify-between text-xs text-electric-300">
+      {/* Cloud Sync / Local Storage Notice */}
+      {!isFirebaseConfigured ? (
+        <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-200">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse flex-shrink-0" />
-            <span><strong>Offline / Local Storage Mode:</strong> All your vehicles, fuel entries, and PDF reports are working and stored safely on this browser.</span>
+            <Cloud className="w-4 h-4 text-amber-400 flex-shrink-0" />
+            <span>
+              <strong>Local Browser Mode:</strong> Data is currently stored only on this browser. Enable <strong>Cloud Sync</strong> to access your vehicles & fuel history from any phone or PC using your email & password.
+            </span>
           </div>
-          <Link to="/settings" className="underline font-bold text-white hover:text-electric-300 flex-shrink-0 ml-2">
-            Setup Cloud Sync →
+          <Link to="/settings" className="underline font-bold text-white hover:text-amber-300 flex-shrink-0">
+            Enable Cloud Sync →
           </Link>
+        </div>
+      ) : user?.isLocal ? (
+        <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-200">
+          <div className="flex items-center gap-2">
+            <Cloud className="w-4 h-4 text-amber-400 flex-shrink-0" />
+            <span>
+              <strong>Cloud Connected (Local Session Active):</strong> Sign out and sign in with your Email & Password to sync your data to Firebase Cloud.
+            </span>
+          </div>
+          <Link to="/settings" className="underline font-bold text-white hover:text-amber-300 flex-shrink-0">
+            Sync Settings →
+          </Link>
+        </div>
+      ) : null}
+
+      {/* Empty Garage Quick Restore Banner */}
+      {vehicles.length === 0 && (
+        <div className="p-3.5 bg-electric-500/10 border border-electric-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 text-storm-900 dark:text-slate-200">
+            <History className="w-4 h-4 text-electric-400 flex-shrink-0" />
+            <span>
+              Missing your previous <strong>Bullet (TN37CJ8205)</strong> data? Restore your 6 refuel entries (1069 km – 1284 km) in 1 click.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await restoreBulletPdfData(user.uid)
+              toast.success(`Restored Bullet (TN37CJ8205) & ${res.entriesAdded} refuel entries!`)
+            }}
+            className="btn-primary text-xs py-1.5 px-3 flex-shrink-0 self-start sm:self-auto"
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>Restore Bullet Data</span>
+          </button>
         </div>
       )}
 

@@ -1,13 +1,20 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   Settings as SettingsIcon, Moon, Sun, Bell, Car, Info,
   ShieldCheck, Sparkles, Database, Cloud, Mail, Send,
-  RefreshCw, Radio
+  RefreshCw, Radio, Download, Upload, History, Copy, CheckCircle2, LogOut
 } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../context/AuthContext'
 import { useVehicle } from '../context/VehicleContext'
-import { getPreferences, updatePreferences } from '../lib/firestore'
+import {
+  getPreferences,
+  updatePreferences,
+  exportAllUserData,
+  importAllUserData,
+} from '../lib/firestore'
+import { buildCloudShareUrl } from '../lib/firebase'
+import { restoreBulletPdfData } from '../lib/dataRecovery'
 import {
   getServiceAlertSettings, saveServiceAlertSettings, sendServiceAlertEmail
 } from '../lib/emailService'
@@ -15,7 +22,15 @@ import toast from 'react-hot-toast'
 
 const Settings = () => {
   const { theme, toggleTheme } = useTheme()
-  const { user, isFirebaseConfigured } = useAuth()
+  const {
+    user,
+    isFirebaseConfigured,
+    cloudProject,
+    connectCloudSync,
+    disconnectCloudSync,
+    forceMigrateToCloud,
+    logout,
+  } = useAuth()
   const { vehicles, selectedVehicle, switchVehicle } = useVehicle()
 
   const [reminderKm, setReminderKm] = useState(500)
@@ -23,6 +38,11 @@ const Settings = () => {
   const [emailAlertsEnabled, setEmailAlertsEnabled] = useState(true)
   const [loading, setLoading] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [cloudConfigInput, setCloudConfigInput] = useState('')
+  const [connectingCloud, setConnectingCloud] = useState(false)
+  const [syncingCloud, setSyncingCloud] = useState(false)
+  const [restoringBullet, setRestoringBullet] = useState(false)
+  const fileInputRef = useRef(null)
 
   const handleCheckOTAUpdate = async () => {
     setCheckingUpdate(true)
@@ -31,7 +51,22 @@ const Settings = () => {
         const reg = await navigator.serviceWorker.getRegistration()
         if (reg) {
           await reg.update()
-          toast.success('FuelPulse is up to date! (Running latest build)')
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' })
+            toast.success('New OTA update found! Applying now...')
+            setTimeout(() => window.location.reload(), 600)
+            return
+          }
+          if (reg.installing) {
+            toast.success('Downloading new OTA update in background...')
+            reg.installing.addEventListener('statechange', (ev) => {
+              if (ev.target.state === 'installed') {
+                window.location.reload()
+              }
+            })
+            return
+          }
+          toast.success('FuelPulse is up to date! (v1.1.0 Production)')
         } else {
           toast.success('App cache refreshed successfully!')
         }
@@ -42,6 +77,95 @@ const Settings = () => {
       toast.success('Checked for updates — you have the latest version.')
     } finally {
       setTimeout(() => setCheckingUpdate(false), 800)
+    }
+  }
+
+  const handleConnectCloud = async (e) => {
+    e.preventDefault()
+    setConnectingCloud(true)
+    try {
+      const cfg = await connectCloudSync(cloudConfigInput)
+      setCloudConfigInput('')
+      toast.success(
+        `Cloud Sync connected (${cfg.projectId})! Sign in or register with your email & password to sync to the cloud.`
+      )
+    } catch (err) {
+      toast.error(err.message || 'Invalid Firebase configuration.')
+    } finally {
+      setConnectingCloud(false)
+    }
+  }
+
+  const handleSyncLocalToCloud = async () => {
+    setSyncingCloud(true)
+    try {
+      const res = await forceMigrateToCloud()
+      if (res.requiresCloudSignIn) {
+        toast('Please sign out and sign in with your Email & Password to authenticate with Cloud Sync.', {
+          icon: '☁️',
+          duration: 6000,
+        })
+      } else {
+        toast.success(`Synced ${res.migratedCount} records to Cloud Firestore!`)
+      }
+    } catch (err) {
+      toast.error(err.message || 'Cloud sync failed.')
+    } finally {
+      setSyncingCloud(false)
+    }
+  }
+
+  const handleCopyDeviceLink = () => {
+    const url = buildCloudShareUrl()
+    if (!url) return
+    navigator.clipboard?.writeText(url)
+    toast.success('1-Tap Cloud Sync Link copied! Open it on your other device to connect automatically.')
+  }
+
+  const handleRestoreBulletData = async () => {
+    if (!user) return
+    setRestoringBullet(true)
+    try {
+      const res = await restoreBulletPdfData(user.uid)
+      toast.success(
+        `Restored Bullet (TN37CJ8205) profile & ${res.entriesAdded} refuel entries from your PDF statement!`
+      )
+    } catch (err) {
+      toast.error(err.message || 'Could not restore data.')
+    } finally {
+      setRestoringBullet(false)
+    }
+  }
+
+  const handleExportBackup = async () => {
+    if (!user) return
+    try {
+      const data = await exportAllUserData(user.uid)
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `FuelPulse_Backup_${new Date().toISOString().slice(0, 10)}.json`
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success('Full FuelPulse JSON backup downloaded!')
+    } catch (err) {
+      toast.error('Failed to export backup.')
+    }
+  }
+
+  const handleImportBackup = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file || !user) return
+    try {
+      const text = await file.text()
+      const parsed = JSON.parse(text)
+      const res = await importAllUserData(user.uid, parsed)
+      toast.success(`Imported & merged ${res.importedCount} records successfully!`)
+    } catch (err) {
+      toast.error('Invalid backup JSON file.')
+    } finally {
+      e.target.value = ''
     }
   }
 
@@ -265,40 +389,179 @@ const Settings = () => {
       <div className="card space-y-4">
         <h3 className="section-title">
           <Database className="w-5 h-5 text-electric-400" />
-          <span>Backend & Cloud Synchronization</span>
+          <span>Cross-Device Cloud Sync Storage</span>
         </h3>
 
-        <div className="p-3 bg-storm-50 dark:bg-storm-900 rounded-xl border border-storm-200 dark:border-storm-700 flex items-center justify-between">
+        <div className="p-3.5 bg-storm-50 dark:bg-storm-900 rounded-xl border border-storm-200 dark:border-storm-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-xl border ${isFirebaseConfigured ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-electric-500/15 border-electric-500/30 text-electric-400'}`}>
+            <div className={`p-2 rounded-xl border ${isFirebaseConfigured ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-amber-500/15 border-amber-500/30 text-amber-400'}`}>
               <Cloud className="w-5 h-5" />
             </div>
             <div>
               <span className="text-sm font-bold text-storm-900 dark:text-white">
-                {isFirebaseConfigured ? 'Connected to Google Firebase Cloud' : 'Operating in Local Storage (Offline Mode)'}
-              </span>
-              <p className="text-xs text-storm-600 dark:text-slate-400">
                 {isFirebaseConfigured
-                  ? 'All data is syncing in real-time across your devices via Firestore & Firebase Auth.'
-                  : 'All vehicles, fuel logs, and PDF reports are stored safely on this browser. No external setup required.'}
+                  ? `Connected to Firebase Cloud (${cloudProject?.projectId || 'Cloud'})`
+                  : 'Operating in Local Browser Mode (Not Synced Across Devices)'}
+              </span>
+              <p className="text-xs text-storm-600 dark:text-slate-400 mt-0.5">
+                {isFirebaseConfigured && !user?.isLocal
+                  ? 'Real-time sync active! Sign in with this email & password on any phone or PC to retrieve all your data.'
+                  : isFirebaseConfigured && user?.isLocal
+                  ? 'Firebase is connected, but you are currently signed in locally. Sign out and sign in with your Email & Password to sync with the cloud.'
+                  : 'Data is saved only on this browser. Connect Firebase below (or set Vercel Environment Variables) so any device retrieves your data on login.'}
               </p>
             </div>
           </div>
-          <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${isFirebaseConfigured ? 'bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 border-emerald-500/20' : 'bg-electric-500/10 text-electric-600 dark:text-electric-400 border-electric-500/20'}`}>
-            {isFirebaseConfigured ? 'Cloud Synced' : 'Local Active'}
+          <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border self-start sm:self-center flex-shrink-0 ${
+            isFirebaseConfigured && !user?.isLocal
+              ? 'bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 border-emerald-500/20'
+              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+          }`}>
+            {isFirebaseConfigured && !user?.isLocal ? 'Cloud Synced' : isFirebaseConfigured ? 'Sign-In Needed' : 'Local Only'}
           </span>
         </div>
 
-        {!isFirebaseConfigured && (
-          <div className="p-3 rounded-xl bg-storm-100 dark:bg-storm-950 border border-storm-200 dark:border-storm-800 text-xs text-storm-700 dark:text-slate-400 space-y-2">
-            <span className="font-bold text-storm-900 dark:text-white block">Want multi-device cloud synchronization?</span>
-            <p>
-              1. Create a free project at <a href="https://console.firebase.google.com" target="_blank" rel="noreferrer" className="text-electric-600 dark:text-electric-400 underline">console.firebase.google.com</a>.<br />
-              2. Add a Web App and enable Email/Password Authentication & Cloud Firestore.<br />
-              3. Paste your credentials into the <code className="text-storm-900 dark:text-white font-mono bg-storm-200 dark:bg-storm-800 px-1 py-0.5 rounded">.env</code> file in your FuelPulse folder.
+        {isFirebaseConfigured ? (
+          <div className="p-3.5 rounded-xl bg-storm-100/70 dark:bg-storm-950 border border-storm-200 dark:border-storm-800 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {user?.isLocal ? (
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="btn-primary text-xs py-2"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out & Sign In to Cloud Account</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSyncLocalToCloud}
+                  disabled={syncingCloud}
+                  className="btn-primary text-xs py-2"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingCloud ? 'animate-spin' : ''}`} />
+                  <span>{syncingCloud ? 'Syncing to Cloud...' : 'Sync Local Data to Cloud Now'}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCopyDeviceLink}
+                className="btn-secondary text-xs py-2"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy 1-Tap Device Sync Link</span>
+              </button>
+
+              {!cloudProject?.isEnv && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    disconnectCloudSync()
+                    toast.success('Switched back to local mode.')
+                  }}
+                  className="btn-ghost text-xs py-2 text-red-400 hover:text-red-300"
+                >
+                  Disconnect Runtime Config
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-storm-600 dark:text-slate-400">
+              Tip: Open the copied 1-Tap Device Sync Link on another phone/browser once, or add the 6 <code className="font-mono text-electric-500">VITE_FIREBASE_*</code> keys in Vercel Environment Variables so every device connects automatically.
             </p>
           </div>
+        ) : (
+          <form onSubmit={handleConnectCloud} className="p-4 rounded-xl bg-storm-100 dark:bg-storm-950 border border-storm-200 dark:border-storm-800 text-xs text-storm-700 dark:text-slate-400 space-y-3">
+            <div>
+              <span className="font-bold text-storm-900 dark:text-white block text-sm">
+                Enable Instant Cloud Sync (2-Minute Setup)
+              </span>
+              <p className="mt-1 leading-relaxed">
+                1. Open <a href="https://console.firebase.google.com" target="_blank" rel="noreferrer" className="text-electric-600 dark:text-electric-400 underline font-semibold">console.firebase.google.com</a> and create a free project.<br />
+                2. Enable <strong>Authentication → Email/Password</strong> and create a <strong>Firestore Database</strong>.<br />
+                3. Go to <strong>Project Settings → Add Web App</strong> and paste the <code className="font-mono text-storm-900 dark:text-white">firebaseConfig</code> snippet below:
+              </p>
+            </div>
+
+            <textarea
+              rows={4}
+              required
+              value={cloudConfigInput}
+              onChange={(e) => setCloudConfigInput(e.target.value)}
+              placeholder={'Paste your Firebase config here, e.g.:\nconst firebaseConfig = {\n  apiKey: "AIzaSy...",\n  authDomain: "your-app.firebaseapp.com",\n  projectId: "your-app",\n  appId: "1:123:web:abc"\n};'}
+              className="input-field font-mono text-[11px]"
+            />
+
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] text-storm-500 dark:text-slate-500">
+                Or add <code className="font-mono">VITE_FIREBASE_*</code> in Vercel Project Settings → Environment Variables.
+              </span>
+              <button
+                type="submit"
+                disabled={connectingCloud}
+                className="btn-primary text-xs py-2"
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                <span>{connectingCloud ? 'Connecting...' : 'Connect & Enable Cloud Sync'}</span>
+              </button>
+            </div>
+          </form>
         )}
+      </div>
+
+      {/* Data Recovery & Portable Backup */}
+      <div className="card space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <History className="w-5 h-5 text-amber-400" />
+            <h3 className="section-title mb-0">Data Recovery & Portable Backup</h3>
+          </div>
+          <span className="text-[11px] font-semibold text-storm-500 dark:text-slate-400">
+            Zero-Loss Protection
+          </span>
+        </div>
+
+        <p className="text-xs text-storm-600 dark:text-slate-400">
+          Restore your previous Bullet (TN37CJ8205) PDF statement entries or export/import a complete JSON backup across any device.
+        </p>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleRestoreBulletData}
+            disabled={restoringBullet}
+            className="btn-primary text-xs py-2"
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>{restoringBullet ? 'Restoring...' : 'Restore Bullet (TN37CJ8205) PDF Data'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="btn-secondary text-xs py-2"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Full Backup (.json)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="btn-secondary text-xs py-2"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Import Backup (.json)</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleImportBackup}
+            className="hidden"
+          />
+        </div>
       </div>
 
       {/* Over-The-Air (OTA) Updates & Versioning */}
@@ -370,7 +633,7 @@ const Settings = () => {
           </div>
           <div>
             <span className="block text-[10px] uppercase text-storm-500 dark:text-slate-500 font-semibold">Version</span>
-            <span className="text-storm-900 dark:text-white font-mono">1.0.0 (Production)</span>
+            <span className="text-storm-900 dark:text-white font-mono">1.1.0 (Cloud + OTA)</span>
           </div>
           <div>
             <span className="block text-[10px] uppercase text-storm-500 dark:text-slate-500 font-semibold">Region & Currency</span>

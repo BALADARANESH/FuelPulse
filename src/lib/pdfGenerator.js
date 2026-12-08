@@ -3,6 +3,10 @@ import 'jspdf-autotable'
 import dayjs from 'dayjs'
 import { formatCurrency, formatDistance, formatQuantity, formatMileage, formatDate } from './formatters'
 
+const pdfCurrency = (amount, includeDecimals = true) => {
+  return formatCurrency(amount, includeDecimals).replace(/₹/g, 'Rs. ')
+}
+
 /**
  * Generates a Bank-Statement-Style Professional PDF Report
  */
@@ -108,13 +112,13 @@ export const generateStatementPDF = ({
 
   const summaryMetrics = [
     { label: 'Total Distance', val: formatDistance(summary.totalDistance || 0) },
-    { label: 'Fuel Expenditure', val: formatCurrency(summary.totalExpense || 0) },
+    { label: 'Fuel Expenditure', val: pdfCurrency(summary.totalExpense || 0) },
     { label: 'Fuel Quantity', val: formatQuantity(summary.totalFuel || 0, vehicle?.fuelType) },
     { label: 'Average Mileage', val: formatMileage(summary.averageMileage, vehicle?.fuelType) },
-    { label: 'Cost Per Km', val: summary.costPerKm ? formatCurrency(summary.costPerKm) + '/km' : '—' },
+    { label: 'Cost Per Km', val: summary.costPerKm ? pdfCurrency(summary.costPerKm) + '/km' : '—' },
     { label: 'Opening Odometer', val: summary.openingOdo ? `${summary.openingOdo} km` : '—' },
     { label: 'Closing Odometer', val: summary.closingOdo ? `${summary.closingOdo} km` : '—' },
-    { label: 'Maintenance Cost', val: formatCurrency(summary.totalServiceCost || 0) },
+    { label: 'Maintenance Cost', val: pdfCurrency(summary.totalServiceCost || 0) },
     { label: 'Refuel Events', val: String(fuelEntries.length) },
     { label: 'Total Trips', val: String(trips.length) },
   ]
@@ -150,7 +154,7 @@ export const generateStatementPDF = ({
     doc.autoTable({
       startY: currentY,
       margin: { left: margin, right: margin },
-      head: [['Date', 'Station', 'Brand', 'Fuel', 'Qty', 'Rate (₹)', 'Amount (₹)', 'Odometer', 'Filling']],
+      head: [['Date', 'Station', 'Brand', 'Fuel', 'Qty', 'Rate (Rs.)', 'Amount (Rs.)', 'Odometer', 'Filling']],
       body: fuelEntries.map((e) => [
         formatDate(e.date, 'DD/MM/YYYY'),
         e.stationName || '—',
@@ -158,7 +162,7 @@ export const generateStatementPDF = ({
         e.fuelType || '—',
         Number(e.quantity).toFixed(2),
         Number(e.pricePerUnit).toFixed(2),
-        formatCurrency(e.amountPaid, false),
+        pdfCurrency(e.amountPaid, false),
         `${e.odometer} km`,
         e.fillingType || 'Full',
       ]),
@@ -252,12 +256,12 @@ export const generateStatementPDF = ({
     doc.autoTable({
       startY: currentY,
       margin: { left: margin, right: margin },
-      head: [['Date', 'Service Type', 'Workshop', 'Cost (₹)', 'Odometer', 'Next Due']],
+      head: [['Date', 'Service Type', 'Workshop', 'Cost (Rs.)', 'Odometer', 'Next Due']],
       body: serviceRecords.map((r) => [
         formatDate(r.serviceDate, 'DD/MM/YYYY'),
         r.serviceType || 'General Service',
         r.workshop || '—',
-        formatCurrency(r.cost, false),
+        pdfCurrency(r.cost, false),
         `${r.odometer} km`,
         `${r.nextServiceOdometer} km`,
       ]),

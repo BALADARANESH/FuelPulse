@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import toast from 'react-hot-toast'
 
 const LoginForm = ({ onSwitchToRegister, onSwitchToForgotPassword }) => {
-  const { login } = useAuth()
+  const { login, isFirebaseConfigured } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -21,7 +21,11 @@ const LoginForm = ({ onSwitchToRegister, onSwitchToForgotPassword }) => {
       console.error(err)
       const code = err.code || ''
       if (code.includes('user-not-found') || code.includes('wrong-password') || code.includes('invalid-credential')) {
-        setError('Invalid email or password. Please try again.')
+        setError(
+          isFirebaseConfigured
+            ? 'Invalid email or password. (If you just connected Cloud Sync and have not created a cloud account yet, click "Register now" once with this email & password.)'
+            : 'Invalid email or password. Please try again.'
+        )
       } else if (code.includes('too-many-requests')) {
         setError('Too many failed attempts. Please try again later or reset password.')
       } else {
