@@ -195,24 +195,32 @@ export const AuthProvider = ({ children }) => {
   const initiateRegistration = async (email, password, displayName) => {
     const normEmail = normalizeEmail(email)
     const code = Math.floor(100000 + Math.random() * 900000).toString()
+
+    let emailStatus = { sentViaApi: false, needsActivation: false, apiMessage: '' }
+    try {
+      const res = await sendVerificationCodeEmail(normEmail, code, displayName)
+      emailStatus = {
+        sentViaApi: Boolean(res?.sentViaApi),
+        needsActivation: Boolean(res?.needsActivation),
+        apiMessage: res?.apiMessage || '',
+      }
+    } catch (err) {
+      console.warn('Verification email dispatch returned error:', err)
+    }
+
     const pendingData = {
       email: normEmail,
       password,
       displayName: displayName.trim(),
       code,
+      emailStatus,
       createdAt: Date.now(),
       expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes
     }
     setPendingRegistration(pendingData)
     localStorage.setItem('fuelpulse_pending_reg', JSON.stringify(pendingData))
 
-    try {
-      await sendVerificationCodeEmail(normEmail, code, displayName)
-    } catch (err) {
-      console.warn('Verification email dispatch returned error:', err)
-    }
-
-    return { code, email: normEmail }
+    return { code, email: normEmail, emailStatus }
   }
 
   // Step 2: Verify code and complete account registration
@@ -295,22 +303,34 @@ export const AuthProvider = ({ children }) => {
   const resendRegistrationCode = async () => {
     if (!pendingRegistration) return null
     const newCode = Math.floor(100000 + Math.random() * 900000).toString()
+
+    let emailStatus = { sentViaApi: false, needsActivation: false, apiMessage: '' }
+    try {
+      const res = await sendVerificationCodeEmail(
+        pendingRegistration.email,
+        newCode,
+        pendingRegistration.displayName
+      )
+      emailStatus = {
+        sentViaApi: Boolean(res?.sentViaApi),
+        needsActivation: Boolean(res?.needsActivation),
+        apiMessage: res?.apiMessage || '',
+      }
+    } catch (err) {
+      console.warn('Resend verification email dispatch error:', err)
+    }
+
     const updated = {
       ...pendingRegistration,
       code: newCode,
+      emailStatus,
       createdAt: Date.now(),
       expiresAt: Date.now() + 10 * 60 * 1000,
     }
     setPendingRegistration(updated)
     localStorage.setItem('fuelpulse_pending_reg', JSON.stringify(updated))
 
-    try {
-      await sendVerificationCodeEmail(updated.email, newCode, updated.displayName)
-    } catch (err) {
-      console.warn('Resend verification email dispatch error:', err)
-    }
-
-    return newCode
+    return { code: newCode, emailStatus }
   }
 
   const cancelRegistration = () => {

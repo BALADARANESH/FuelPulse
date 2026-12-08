@@ -28,9 +28,15 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
 
     setLoading(true)
     try {
-      const { code, email: targetEmail } = await initiateRegistration(email, password, displayName)
-      toast.success(`Verification code sent to ${targetEmail}!`)
-      onCodeSent({ email: targetEmail, code })
+      const { code, email: targetEmail, emailStatus } = await initiateRegistration(email, password, displayName)
+      if (emailStatus?.sentViaApi) {
+        toast.success(`Verification code sent to ${targetEmail}!`)
+      } else if (emailStatus?.needsActivation) {
+        toast('Check Gmail for FormSubmit activation link, or tap Show Code below.', { icon: '✉️', duration: 6000 })
+      } else {
+        toast.success(`Verification step ready for ${targetEmail}!`)
+      }
+      onCodeSent({ email: targetEmail, code, emailStatus })
     } catch (err) {
       console.error(err)
       setError(err.message || 'Failed to initiate registration.')

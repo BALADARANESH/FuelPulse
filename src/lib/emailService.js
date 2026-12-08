@@ -271,6 +271,8 @@ https://fuelpulse-smart-tracker.netlify.app
   `.trim()
 
   let sentViaApi = false
+  let needsActivation = false
+  let apiMessage = ''
 
   // 1. Send via FormSubmit AJAX directly to the user's email inbox
   try {
@@ -292,9 +294,18 @@ https://fuelpulse-smart-tracker.netlify.app
         'Instructions': `Enter code ${code} into FuelPulse to complete registration.`,
       }),
     })
-    if (resp.ok) {
+    const data = await resp.json().catch(() => ({}))
+    const okFlag = data?.success === true || String(data?.success).toLowerCase() === 'true'
+    if (resp.ok && okFlag) {
       sentViaApi = true
       console.log('Verification code email sent via FormSubmit to:', email)
+    } else if (
+      String(data?.message || '').toLowerCase().includes('activat') ||
+      String(data?.success).toLowerCase() === 'false'
+    ) {
+      needsActivation = true
+      apiMessage = data?.message || 'First-time FormSubmit activation email sent to your inbox.'
+      console.warn('FormSubmit requires 1-time activation:', apiMessage)
     }
   } catch (err) {
     console.warn('FormSubmit dispatch failed:', err)
@@ -346,6 +357,8 @@ https://fuelpulse-smart-tracker.netlify.app
   return {
     success: true,
     sentViaApi,
+    needsActivation,
+    apiMessage,
     email,
     code,
   }
@@ -356,7 +369,7 @@ https://fuelpulse-smart-tracker.netlify.app
  */
 export const openEmailInbox = (email) => {
   if (email && email.toLowerCase().endsWith('@gmail.com')) {
-    window.open('https://mail.google.com/mail/u/0/#search/FuelPulse', '_blank')
+    window.open('https://mail.google.com/mail/u/0/#inbox', '_blank')
   } else if (
     email &&
     (email.toLowerCase().endsWith('@outlook.com') ||

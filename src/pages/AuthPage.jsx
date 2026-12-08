@@ -26,6 +26,7 @@ const AuthPage = () => {
   const [verifyState, setVerifyState] = useState(() => ({
     email: pendingRegistration?.email || '',
     code: pendingRegistration?.code || '',
+    emailStatus: pendingRegistration?.emailStatus || null,
   }))
   const [showCloudSetup, setShowCloudSetup] = useState(false)
   const [cloudInput, setCloudInput] = useState('')
@@ -36,6 +37,7 @@ const AuthPage = () => {
       setVerifyState({
         email: pendingRegistration.email,
         code: pendingRegistration.code,
+        emailStatus: pendingRegistration.emailStatus || null,
       })
     }
   }, [pendingRegistration])
@@ -43,8 +45,8 @@ const AuthPage = () => {
   if (loading) return null
   if (user && user.isVerified !== false) return <Navigate to="/" replace />
 
-  const handleCodeSent = ({ email, code }) => {
-    setVerifyState({ email, code })
+  const handleCodeSent = ({ email, code, emailStatus }) => {
+    setVerifyState({ email, code, emailStatus: emailStatus || null })
     setMode('verify')
   }
 
@@ -53,10 +55,18 @@ const AuthPage = () => {
   }
 
   const handleResend = async () => {
-    const newCode = await resendRegistrationCode()
-    if (newCode) {
-      setVerifyState((prev) => ({ ...prev, code: newCode }))
-      toast.success('New verification code sent!')
+    const res = await resendRegistrationCode()
+    if (res?.code) {
+      setVerifyState((prev) => ({
+        ...prev,
+        code: res.code,
+        emailStatus: res.emailStatus || null,
+      }))
+      if (res.emailStatus?.sentViaApi) {
+        toast.success('New verification code sent to your mail!')
+      } else {
+        toast('New verification code ready! Check Inbox/Spam or tap Show Code below.', { icon: '✉️' })
+      }
     }
   }
 
@@ -182,6 +192,7 @@ const AuthPage = () => {
             <VerifyCodeForm
               email={verifyState.email}
               expectedCode={verifyState.code}
+              emailStatus={verifyState.emailStatus}
               onVerifySuccess={async (enteredCode) => {
                 await verifyRegistrationCode(enteredCode || verifyState.code)
                 await handleVerifySuccess()
