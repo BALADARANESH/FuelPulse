@@ -83,8 +83,18 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         navigateFallback: '/index.html',
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Precache only the core shell so mobile PWA install & OTA updates finish in ~1-2s
+        globPatterns: ['**/*.{html,css,ico,svg}', 'icons/icon-192x192.png', 'assets/index-*.js', 'assets/vendor-react-*.js'],
+        globIgnores: ['**/vendor-pdf*', '**/vendor-recharts*', '**/html2canvas*', '**/icon-384*', '**/icon-512*', '**/icon-maskable*', '**/screenshot-*'],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/.*\.(?:js|css)$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'fuelpulse-assets-cache',
+              expiration: { maxEntries: 60, maxAgeSeconds: 2592000 },
+            },
+          },
           {
             urlPattern: /^https:\/\/firestore\.googleapis\.com\/.*/i,
             handler: 'NetworkFirst',

@@ -6,7 +6,7 @@ import {
 import Modal from '../ui/Modal'
 import Badge from '../ui/Badge'
 import {
-  formatServiceAlertEmail, sendServiceAlertEmail, openMailClient
+  formatServiceAlertEmail, sendServiceAlertEmail, openMailClient, openGmailCompose
 } from '../../lib/emailService'
 import { formatDistance } from '../../lib/formatters'
 import toast from 'react-hot-toast'
@@ -50,7 +50,7 @@ const EmailAlertModal = ({
   const handleSend = async () => {
     setSending(true)
     try {
-      await sendServiceAlertEmail({
+      const res = await sendServiceAlertEmail({
         vehicle,
         currentOdometer: currentOdo,
         nextServiceOdometer: nextServiceOdo,
@@ -60,7 +60,9 @@ const EmailAlertModal = ({
         customRecipient: recipient,
         isManual: true,
       })
-      toast.success(`Service alert email dispatched to ${recipient}!`)
+      if (res?.sentViaApi) {
+        toast.success(`Service alert email delivered to ${recipient}!`)
+      }
       onClose()
     } catch (err) {
       console.error(err)
@@ -178,12 +180,22 @@ const EmailAlertModal = ({
 
           <button
             type="button"
+            onClick={() => openGmailCompose(recipient, subject, bodyText)}
+            className="btn-secondary text-xs flex items-center justify-center gap-1.5"
+            title="Compose this alert in Gmail"
+          >
+            <Mail className="w-3.5 h-3.5 text-coastal-blue" />
+            <span>Send via Gmail</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleOpenClient}
             className="btn-secondary text-xs flex items-center justify-center gap-1.5"
             title="Open in your default email software (Gmail, Outlook, Mail app)"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>Open in Mail App</span>
+            <span>Mail App</span>
           </button>
 
           <button

@@ -178,27 +178,80 @@ export const sendServiceAlertEmail = async ({
     subject,
   }
 
-  // 1. Try sending via Email Webhook or Endpoint if configured
+  // 1. Try sending via Vercel /api/send-email, custom Webhook, or FormSubmit AJAX
   let sentViaApi = false
+  let needsActivation = false
+
   try {
-    const webhookUrl = import.meta.env?.VITE_SERVICE_ALERT_WEBHOOK_URL
-    if (webhookUrl) {
-      const resp = await fetch(webhookUrl, {
+    const apiResp = await fetch('/api/send-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: recipient, subject, text: bodyText }),
+    })
+    const apiData = await apiResp.json().catch(() => ({}))
+    if (apiResp.ok && apiData?.ok) {
+      sentViaApi = true
+    }
+  } catch {
+    // static / offline host — continue to fallback
+  }
+
+  if (!sentViaApi) {
+    try {
+      const webhookUrl = import.meta.env?.VITE_SERVICE_ALERT_WEBHOOK_URL
+      if (webhookUrl) {
+        const resp = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: recipient,
+            subject,
+            text: bodyText,
+            vehicleName: vehicle.name,
+            currentOdometer,
+            remainingKm,
+          }),
+        })
+        if (resp.ok) sentViaApi = true
+      }
+    } catch (apiErr) {
+      console.warn('Webhook dispatch skipped:', apiErr)
+    }
+  }
+
+  if (!sentViaApi) {
+    try {
+      const formSubmitUrl = `https://formsubmit.co/ajax/${encodeURIComponent(recipient)}`
+      const resp = await fetch(formSubmitUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
         body: JSON.stringify({
-          to: recipient,
-          subject,
-          text: bodyText,
-          vehicleName: vehicle.name,
-          currentOdometer,
-          remainingKm,
+          _subject: subject,
+          _template: 'table',
+          _captcha: 'false',
+          Vehicle: `${vehicle.name} (${vehicle.regNumber?.toUpperCase() || ''})`,
+          Odometer: `${currentOdometer} km`,
+          NextService: `${nextServiceOdometer} km`,
+          Status: remainingKm < 0 ? `OVERDUE by ${Math.abs(remainingKm)} km` : `${remainingKm} km remaining`,
+          Details: bodyText,
         }),
       })
-      if (resp.ok) sentViaApi = true
+      const data = await resp.json().catch(() => ({}))
+      const okFlag = data?.success === true || String(data?.success).toLowerCase() === 'true'
+      if (resp.ok && okFlag) {
+        sentViaApi = true
+      } else if (
+        String(data?.message || '').toLowerCase().includes('activat') ||
+        String(data?.success).toLowerCase() === 'false'
+      ) {
+        needsActivation = true
+      }
+    } catch (fsErr) {
+      console.warn('FormSubmit alert dispatch skipped:', fsErr)
     }
-  } catch (apiErr) {
-    console.warn('Webhook dispatch skipped:', apiErr)
   }
 
   // 2. Trigger native browser notification if enabled
@@ -219,14 +272,19 @@ export const sendServiceAlertEmail = async ({
   recordAlertSent(user?.uid || 'guest', alertRecord)
 
   // 4. In-App Notification Toast
-  if (remainingKm < 0) {
+  if (needsActivation) {
+    toast(
+      `Check Gmail (Inbox/Spam) for FormSubmit activation link to receive automated emails at ${recipient}, or tap Send via Gmail.`,
+      { icon: '✉️', duration: 6000 }
+    )
+  } else if (remainingKm < 0) {
     toast.error(
-      `🚨 Service Overdue Alert sent to ${recipient}! Vehicle is ${Math.abs(remainingKm)} km past service.`,
+      `🚨 Service Overdue Alert ${sentViaApi ? 'emailed' : 'logged'} for ${recipient} (${Math.abs(remainingKm)} km overdue).`,
       { duration: 6000 }
     )
   } else {
     toast(
-      `⚠️ Service Due Soon Alert sent to ${recipient} (${remainingKm} km remaining).`,
+      `⚠️ Service Due Alert ${sentViaApi ? 'emailed' : 'logged'} for ${recipient} (${remainingKm} km remaining).`,
       { icon: '✉️', duration: 5000 }
     )
   }
@@ -237,6 +295,7 @@ export const sendServiceAlertEmail = async ({
     subject,
     bodyText,
     sentViaApi,
+    needsActivation,
     alertRecord,
   }
 }
@@ -274,41 +333,58 @@ https://fuelpulse-smart-tracker.netlify.app
   let needsActivation = false
   let apiMessage = ''
 
-  // 1. Send via FormSubmit AJAX directly to the user's email inbox
+  // 0. Try Vercel /api/send-email if RESEND_API_KEY is configured
   try {
-    const formSubmitUrl = `https://formsubmit.co/ajax/${encodeURIComponent(email)}`
-    const resp = await fetch(formSubmitUrl, {
+    const apiResp = await fetch('/api/send-email', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify({
-        _subject: subject,
-        _template: 'table',
-        _captcha: 'false',
-        'Verification Code': code,
-        'Expires In': '10 Minutes',
-        'Account Email': email,
-        'User Name': recipientName,
-        'Instructions': `Enter code ${code} into FuelPulse to complete registration.`,
-      }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: email, subject, text: bodyText }),
     })
-    const data = await resp.json().catch(() => ({}))
-    const okFlag = data?.success === true || String(data?.success).toLowerCase() === 'true'
-    if (resp.ok && okFlag) {
+    const apiData = await apiResp.json().catch(() => ({}))
+    if (apiResp.ok && apiData?.ok) {
       sentViaApi = true
-      console.log('Verification code email sent via FormSubmit to:', email)
-    } else if (
-      String(data?.message || '').toLowerCase().includes('activat') ||
-      String(data?.success).toLowerCase() === 'false'
-    ) {
-      needsActivation = true
-      apiMessage = data?.message || 'First-time FormSubmit activation email sent to your inbox.'
-      console.warn('FormSubmit requires 1-time activation:', apiMessage)
     }
-  } catch (err) {
-    console.warn('FormSubmit dispatch failed:', err)
+  } catch {
+    // continue to FormSubmit fallback
+  }
+
+  // 1. Send via FormSubmit AJAX directly to the user's email inbox
+  if (!sentViaApi) {
+    try {
+      const formSubmitUrl = `https://formsubmit.co/ajax/${encodeURIComponent(email)}`
+      const resp = await fetch(formSubmitUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          _subject: subject,
+          _template: 'table',
+          _captcha: 'false',
+          'Verification Code': code,
+          'Expires In': '10 Minutes',
+          'Account Email': email,
+          'User Name': recipientName,
+          'Instructions': `Enter code ${code} into FuelPulse to complete registration.`,
+        }),
+      })
+      const data = await resp.json().catch(() => ({}))
+      const okFlag = data?.success === true || String(data?.success).toLowerCase() === 'true'
+      if (resp.ok && okFlag) {
+        sentViaApi = true
+        console.log('Verification code email sent via FormSubmit to:', email)
+      } else if (
+        String(data?.message || '').toLowerCase().includes('activat') ||
+        String(data?.success).toLowerCase() === 'false'
+      ) {
+        needsActivation = true
+        apiMessage = data?.message || 'First-time FormSubmit activation email sent to your inbox.'
+        console.warn('FormSubmit requires 1-time activation:', apiMessage)
+      }
+    } catch (err) {
+      console.warn('FormSubmit dispatch failed:', err)
+    }
   }
 
   // 2. Try configured email webhook if available
@@ -391,6 +467,16 @@ export const openMailClient = (recipient, subject, body) => {
     subject
   )}&body=${encodeURIComponent(body)}`
   window.open(mailtoUrl, '_blank')
+}
+
+/**
+ * Helper to open Gmail web compose pre-populated
+ */
+export const openGmailCompose = (recipient, subject, body) => {
+  const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+    recipient
+  )}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  window.open(gmailUrl, '_blank')
 }
 
 /**

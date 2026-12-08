@@ -19,7 +19,6 @@ const OTAUpdatePrompt = () => {
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange)
 
     let intervalId = null
-    let startupTimeoutId = null
     let regRef = null
 
     const triggerCheck = () => {
@@ -50,26 +49,25 @@ const OTAUpdatePrompt = () => {
           if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
             waitingWorkerRef.current = newWorker
             setNeedRefresh(true)
-            toast('New FuelPulse update downloaded Over-The-Air! Tap Update Now.', {
+            toast('New FuelPulse update ready! Tap Update Now.', {
               icon: '🚀',
-              duration: 8000,
+              duration: 7000,
             })
           }
         })
       })
 
-      // Defer initial SW update check so startup stays zero-lag
-      startupTimeoutId = setTimeout(triggerCheck, 4000)
+      // Check immediately on mount, resume, and reconnect
+      triggerCheck()
       document.addEventListener('visibilitychange', onVisibilityChange)
       window.addEventListener('online', triggerCheck)
-      intervalId = setInterval(triggerCheck, 15 * 60 * 1000)
+      intervalId = setInterval(triggerCheck, 10 * 60 * 1000)
     })
 
     return () => {
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange)
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('online', triggerCheck)
-      if (startupTimeoutId) clearTimeout(startupTimeoutId)
       if (intervalId) clearInterval(intervalId)
     }
   }, [])
@@ -78,14 +76,14 @@ const OTAUpdatePrompt = () => {
     if (waitingWorkerRef.current) {
       waitingWorkerRef.current.postMessage({ type: 'SKIP_WAITING' })
     }
-    setTimeout(() => window.location.reload(), 300)
+    setTimeout(() => window.location.reload(), 200)
   }
 
   if (!needRefresh) return null
 
   return (
     <div className="fixed top-4 right-4 left-4 sm:left-auto sm:right-6 sm:max-w-md z-50">
-      <div className="p-3.5 bg-storm-900 border border-coastal-blue/60 rounded-2xl shadow-xl flex items-center justify-between gap-3">
+      <div className="p-3.5 bg-[#221F30] border border-coastal-blue/60 rounded-2xl shadow-xl flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-coastal-blue/20 border border-coastal-blue/30 flex items-center justify-center flex-shrink-0">
             <Sparkles className="w-5 h-5 text-coastal-peach" />
@@ -93,7 +91,7 @@ const OTAUpdatePrompt = () => {
           <div>
             <div className="text-xs font-bold text-coastal-cream">OTA Update Ready!</div>
             <p className="text-[11px] text-coastal-sky">
-              A newer version of FuelPulse was downloaded Over-The-Air.
+              A newer version of FuelPulse is downloaded.
             </p>
           </div>
         </div>
