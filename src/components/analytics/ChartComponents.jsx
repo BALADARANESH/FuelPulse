@@ -4,21 +4,21 @@ import {
 } from 'recharts'
 import { formatCurrency, formatDistance, formatNumber, formatMileage } from '../../lib/formatters'
 
-// Color palettes
-const COLORS = ['#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16', '#64748b']
+// Warm Coastal Horizon chart colors (#619DC6, #F4BAA3, #A6C8E2, #2E9E7F, ...)
+const COLORS = ['#619DC6', '#F4BAA3', '#A6C8E2', '#2E9E7F', '#E07F5B', '#4F89B2', '#8AB8DA', '#64748B']
 
 const CustomTooltip = ({ active, payload, label, formatter, unit = '' }) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-navy-900/95 border border-navy-700 p-3 rounded-xl shadow-2xl backdrop-blur-md text-xs">
-        <p className="font-bold text-white mb-1.5 border-b border-navy-800 pb-1">{label}</p>
+      <div className="bg-[#152432] border border-[#2A4359] p-3 rounded-xl shadow-xl text-xs">
+        <p className="font-bold text-[#F4F0E2] mb-1.5 border-b border-[#2A4359] pb-1">{label}</p>
         {payload.map((item, index) => (
           <div key={index} className="flex items-center justify-between gap-4 py-0.5">
-            <span className="flex items-center gap-1.5 text-slate-300">
+            <span className="flex items-center gap-1.5 text-[#A6C8E2]">
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
               {item.name}:
             </span>
-            <span className="font-extrabold text-white">
+            <span className="font-extrabold text-[#F4F0E2]">
               {formatter ? formatter(item.value) : `${formatNumber(item.value)} ${unit}`}
             </span>
           </div>
@@ -36,11 +36,11 @@ export const MonthlyExpenseChart = ({ data = [] }) => {
     <div className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.4} />
-          <XAxis dataKey="label" stroke="#64748b" fontSize={11} tickLine={false} />
-          <YAxis stroke="#64748b" fontSize={11} tickLine={false} tickFormatter={(v) => `₹${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}`} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#619DC6" opacity={0.2} />
+          <XAxis dataKey="label" stroke="#619DC6" fontSize={11} tickLine={false} />
+          <YAxis stroke="#619DC6" fontSize={11} tickLine={false} tickFormatter={(v) => `₹${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}`} />
           <Tooltip content={<CustomTooltip formatter={(v) => formatCurrency(v)} />} />
-          <Bar dataKey="totalExpense" name="Expenditure" fill="#0ea5e9" radius={[6, 6, 0, 0]} />
+          <Bar isAnimationActive={false} dataKey="totalExpense" name="Expenditure" fill="#619DC6" radius={[6, 6, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -54,11 +54,11 @@ export const MonthlyDistanceChart = ({ data = [] }) => {
     <div className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.4} />
-          <XAxis dataKey="label" stroke="#64748b" fontSize={11} tickLine={false} />
-          <YAxis stroke="#64748b" fontSize={11} tickLine={false} tickFormatter={(v) => `${v} km`} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#619DC6" opacity={0.2} />
+          <XAxis dataKey="label" stroke="#619DC6" fontSize={11} tickLine={false} />
+          <YAxis stroke="#619DC6" fontSize={11} tickLine={false} tickFormatter={(v) => `${v} km`} />
           <Tooltip content={<CustomTooltip formatter={(v) => formatDistance(v)} />} />
-          <Line type="monotone" dataKey="totalDistance" name="Distance" stroke="#10b981" strokeWidth={3} dot={{ r: 4, fill: '#10b981' }} activeDot={{ r: 6 }} />
+          <Line isAnimationActive={false} type="monotone" dataKey="totalDistance" name="Distance" stroke="#A6C8E2" strokeWidth={3} dot={{ r: 4, fill: '#A6C8E2' }} activeDot={{ r: 6 }} />
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -72,11 +72,11 @@ export const MonthlyMileageChart = ({ data = [], fuelType = 'Petrol' }) => {
     <div className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.4} />
-          <XAxis dataKey="label" stroke="#64748b" fontSize={11} tickLine={false} />
-          <YAxis stroke="#64748b" fontSize={11} tickLine={false} domain={['auto', 'auto']} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#619DC6" opacity={0.2} />
+          <XAxis dataKey="label" stroke="#619DC6" fontSize={11} tickLine={false} />
+          <YAxis stroke="#619DC6" fontSize={11} tickLine={false} domain={['auto', 'auto']} />
           <Tooltip content={<CustomTooltip formatter={(v) => formatMileage(v, fuelType)} />} />
-          <Line type="monotone" dataKey="mileage" name="Mileage" stroke="#f59e0b" strokeWidth={3} dot={{ r: 4, fill: '#f59e0b' }} activeDot={{ r: 6 }} />
+          <Line isAnimationActive={false} type="monotone" dataKey="mileage" name="Mileage" stroke="#F4BAA3" strokeWidth={3} dot={{ r: 4, fill: '#F4BAA3' }} activeDot={{ r: 6 }} />
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -90,11 +90,11 @@ export const MonthlyQuantityChart = ({ data = [] }) => {
     <div className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.4} />
-          <XAxis dataKey="label" stroke="#64748b" fontSize={11} tickLine={false} />
-          <YAxis stroke="#64748b" fontSize={11} tickLine={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#619DC6" opacity={0.2} />
+          <XAxis dataKey="label" stroke="#619DC6" fontSize={11} tickLine={false} />
+          <YAxis stroke="#619DC6" fontSize={11} tickLine={false} />
           <Tooltip content={<CustomTooltip formatter={(v) => `${formatNumber(v, 2)} Units`} />} />
-          <Bar dataKey="totalFuel" name="Quantity" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
+          <Bar isAnimationActive={false} dataKey="totalFuel" name="Quantity" fill="#A6C8E2" radius={[6, 6, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -109,6 +109,7 @@ export const VehicleExpensePieChart = ({ data = [] }) => {
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
+            isAnimationActive={false}
             data={data}
             dataKey="amount"
             nameKey="name"
@@ -126,7 +127,7 @@ export const VehicleExpensePieChart = ({ data = [] }) => {
           <Legend
             verticalAlign="bottom"
             height={36}
-            formatter={(value) => <span className="text-xs text-slate-300 font-medium">{value}</span>}
+            formatter={(value) => <span className="text-xs font-medium">{value}</span>}
           />
         </PieChart>
       </ResponsiveContainer>
@@ -142,6 +143,7 @@ export const StationUsagePieChart = ({ data = [] }) => {
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
+            isAnimationActive={false}
             data={data}
             dataKey="count"
             nameKey="name"
@@ -159,7 +161,7 @@ export const StationUsagePieChart = ({ data = [] }) => {
           <Legend
             verticalAlign="bottom"
             height={36}
-            formatter={(value) => <span className="text-xs text-slate-300 font-medium truncate max-w-[120px] inline-block">{value}</span>}
+            formatter={(value) => <span className="text-xs font-medium truncate max-w-[120px] inline-block">{value}</span>}
           />
         </PieChart>
       </ResponsiveContainer>
@@ -174,11 +176,11 @@ export const CostPerKmChart = ({ data = [] }) => {
     <div className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.4} />
-          <XAxis dataKey="label" stroke="#64748b" fontSize={11} tickLine={false} />
-          <YAxis stroke="#64748b" fontSize={11} tickLine={false} tickFormatter={(v) => `₹${v}`} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#619DC6" opacity={0.2} />
+          <XAxis dataKey="label" stroke="#619DC6" fontSize={11} tickLine={false} />
+          <YAxis stroke="#619DC6" fontSize={11} tickLine={false} tickFormatter={(v) => `₹${v}`} />
           <Tooltip content={<CustomTooltip formatter={(v) => `${formatCurrency(v)}/km`} />} />
-          <Bar dataKey="costPerKm" name="Cost per km" fill="#ec4899" radius={[6, 6, 0, 0]} />
+          <Bar isAnimationActive={false} dataKey="costPerKm" name="Cost per km" fill="#F4BAA3" radius={[6, 6, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -192,11 +194,11 @@ export const YearlyExpenseChart = ({ data = [] }) => {
     <div className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.4} />
-          <XAxis dataKey="year" stroke="#64748b" fontSize={11} tickLine={false} />
-          <YAxis stroke="#64748b" fontSize={11} tickLine={false} tickFormatter={(v) => `₹${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}`} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#619DC6" opacity={0.2} />
+          <XAxis dataKey="year" stroke="#619DC6" fontSize={11} tickLine={false} />
+          <YAxis stroke="#619DC6" fontSize={11} tickLine={false} tickFormatter={(v) => `₹${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}`} />
           <Tooltip content={<CustomTooltip formatter={(v) => formatCurrency(v)} />} />
-          <Bar dataKey="totalExpense" name="Annual Spend" fill="#06b6d4" radius={[6, 6, 0, 0]} />
+          <Bar isAnimationActive={false} dataKey="totalExpense" name="Annual Spend" fill="#619DC6" radius={[6, 6, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

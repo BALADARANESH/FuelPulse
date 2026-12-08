@@ -15,6 +15,7 @@ const AuthPage = () => {
     loading,
     pendingRegistration,
     verifyRegistrationCode,
+    checkCloudEmailVerified,
     resendRegistrationCode,
     cancelRegistration,
     isFirebaseConfigured,
@@ -26,6 +27,7 @@ const AuthPage = () => {
   const [verifyState, setVerifyState] = useState(() => ({
     email: pendingRegistration?.email || '',
     code: pendingRegistration?.code || '',
+    verifyMode: pendingRegistration?.mode || 'otp',
     emailStatus: pendingRegistration?.emailStatus || null,
   }))
   const [showCloudSetup, setShowCloudSetup] = useState(false)
@@ -36,7 +38,8 @@ const AuthPage = () => {
       setMode('verify')
       setVerifyState({
         email: pendingRegistration.email,
-        code: pendingRegistration.code,
+        code: pendingRegistration.code || '',
+        verifyMode: pendingRegistration.mode || 'otp',
         emailStatus: pendingRegistration.emailStatus || null,
       })
     }
@@ -45,8 +48,13 @@ const AuthPage = () => {
   if (loading) return null
   if (user && user.isVerified !== false) return <Navigate to="/" replace />
 
-  const handleCodeSent = ({ email, code, emailStatus }) => {
-    setVerifyState({ email, code, emailStatus: emailStatus || null })
+  const handleCodeSent = (res) => {
+    setVerifyState({
+      email: res.email,
+      code: res.code || '',
+      verifyMode: res.mode || 'otp',
+      emailStatus: res.emailStatus || null,
+    })
     setMode('verify')
   }
 
@@ -54,9 +62,21 @@ const AuthPage = () => {
     toast.success('Email verified successfully! Welcome to FuelPulse.')
   }
 
+  const handleCheckCloudVerified = async (silent = false) => {
+    const ok = await checkCloudEmailVerified()
+    if (ok) {
+      toast.success('Email verified via Firebase! Welcome to FuelPulse.')
+    } else if (!silent) {
+      toast('Email not verified yet — please click the link in your inbox.', { icon: '✉️' })
+    }
+    return ok
+  }
+
   const handleResend = async () => {
     const res = await resendRegistrationCode()
-    if (res?.code) {
+    if (res?.mode === 'firebase-link') {
+      toast.success('Verification email resent! Check your Inbox or Spam.')
+    } else if (res?.code) {
       setVerifyState((prev) => ({
         ...prev,
         code: res.code,
@@ -65,13 +85,13 @@ const AuthPage = () => {
       if (res.emailStatus?.sentViaApi) {
         toast.success('New verification code sent to your mail!')
       } else {
-        toast('New verification code ready! Check Inbox/Spam or tap Show Code below.', { icon: '✉️' })
+        toast('New verification code ready!', { icon: '✉️' })
       }
     }
   }
 
-  const handleBackFromVerify = () => {
-    cancelRegistration()
+  const handleBackFromVerify = async () => {
+    await cancelRegistration()
     setMode('register')
   }
 
@@ -88,32 +108,28 @@ const AuthPage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-storm-950 flex flex-col justify-center py-10 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Background glow effects */}
-      <div className="absolute top-1/4 -left-32 w-96 h-96 bg-electric-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 -right-32 w-96 h-96 bg-electric-400/10 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center z-10 px-4">
-        <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-storm-900 border border-storm-700/80 shadow-xl shadow-storm-950/40 mb-4">
+    <div className="min-h-screen bg-[#0F1A24] text-[#F4F0E2] flex flex-col justify-center py-10 sm:px-6 lg:px-8">
+      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center px-4">
+        <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-[#152432] border border-[#2A4359] shadow-lg mb-4">
           <img src={logoIcon} alt="FuelPulse" className="w-14 h-14 object-contain" />
         </div>
-        <h1 className="text-3xl font-black text-white tracking-tight">FuelPulse</h1>
-        <p className="text-sm text-electric-400 mt-1 font-semibold">Smart Fuel. Smarter Journeys.</p>
+        <h1 className="text-3xl font-black text-[#F4F0E2] tracking-tight">FuelPulse</h1>
+        <p className="text-sm text-[#A6C8E2] mt-1 font-semibold">Smart Fuel. Smarter Journeys.</p>
 
         {/* Cloud Sync Status Pill */}
         <div className="mt-3 flex justify-center">
           {isFirebaseConfigured ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold">
-              <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#619DC6]/15 border border-[#619DC6]/40 text-[#A6C8E2] text-[11px] font-semibold">
+              <Cloud className="w-3.5 h-3.5 text-[#F4BAA3]" />
               <span>Cloud Sync Active ({cloudProject?.projectId})</span>
             </span>
           ) : (
             <button
               type="button"
               onClick={() => setShowCloudSetup((s) => !s)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 hover:bg-amber-500/25 text-[11px] font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4BAA3]/15 border border-[#F4BAA3]/40 text-[#F4BAA3] hover:bg-[#F4BAA3]/25 text-[11px] font-semibold transition-colors"
             >
-              <CloudOff className="w-3.5 h-3.5 text-amber-400" />
+              <CloudOff className="w-3.5 h-3.5" />
               <span>Local Device Mode · Connect Cloud Sync</span>
               {showCloudSetup ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </button>
@@ -124,14 +140,14 @@ const AuthPage = () => {
         {!isFirebaseConfigured && showCloudSetup && (
           <form
             onSubmit={handleConnectCloud}
-            className="mt-3 p-3.5 rounded-2xl bg-storm-900/95 border border-storm-700 text-left space-y-2.5 shadow-xl"
+            className="mt-3 p-3.5 rounded-2xl bg-[#152432] border border-[#2A4359] text-left space-y-2.5 shadow-lg"
           >
-            <div className="text-xs font-bold text-white flex items-center gap-1.5">
-              <Cloud className="w-4 h-4 text-electric-400" />
+            <div className="text-xs font-bold text-[#F4F0E2] flex items-center gap-1.5">
+              <Cloud className="w-4 h-4 text-[#619DC6]" />
               <span>Connect Firebase Cloud Storage</span>
             </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              Paste your Firebase Web App <code className="text-electric-300">firebaseConfig</code> snippet or JSON below so your vehicles & fuel entries sync across every phone and PC.
+            <p className="text-[11px] text-[#A6C8E2] leading-relaxed">
+              Paste your Firebase Web App <code className="text-[#F4BAA3]">firebaseConfig</code> snippet or JSON below to sync vehicles &amp; fuel entries across all devices.
             </p>
             <textarea
               rows={3}
@@ -139,13 +155,13 @@ const AuthPage = () => {
               value={cloudInput}
               onChange={(e) => setCloudInput(e.target.value)}
               placeholder={'{\n  apiKey: "AIza...",\n  authDomain: "...",\n  projectId: "..."\n}'}
-              className="input-field text-[11px] font-mono"
+              className="w-full px-3 py-2 rounded-xl text-[11px] font-mono bg-[#0F1A24] border border-[#2A4359] text-[#F4F0E2] focus:outline-none focus:border-[#619DC6]"
             />
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowCloudSetup(false)}
-                className="text-xs text-slate-400 hover:text-white px-2.5 py-1"
+                className="text-xs text-[#A6C8E2] hover:text-[#F4F0E2] px-2.5 py-1"
               >
                 Cancel
               </button>
@@ -157,19 +173,19 @@ const AuthPage = () => {
         )}
       </div>
 
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md z-10 px-4">
-        <div className="card shadow-2xl border-storm-700/80 bg-storm-900/95 backdrop-blur-xl">
-          <div className="mb-6 border-b border-storm-800 pb-4">
-            <h2 className="text-xl font-bold text-white">
+      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md px-4">
+        <div className="rounded-2xl p-6 shadow-xl border border-[#2A4359] bg-[#152432]">
+          <div className="mb-6 border-b border-[#2A4359] pb-4">
+            <h2 className="text-xl font-bold text-[#F4F0E2]">
               {mode === 'login' && 'Sign in to FuelPulse'}
               {mode === 'register' && 'Create your account'}
               {mode === 'verify' && 'Email Verification'}
               {mode === 'forgot' && 'Reset Password'}
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-[#A6C8E2] mt-1">
               {mode === 'login' && 'Track vehicle mileage, expenses & maintenance'}
               {mode === 'register' && 'Start tracking your vehicles and fuel efficiency'}
-              {mode === 'verify' && 'Complete 6-digit email verification to open FuelPulse'}
+              {mode === 'verify' && 'Verify your email inbox before opening FuelPulse'}
               {mode === 'forgot' && 'Get back into your FuelPulse account'}
             </p>
           </div>
@@ -191,8 +207,10 @@ const AuthPage = () => {
           {mode === 'verify' && (
             <VerifyCodeForm
               email={verifyState.email}
+              mode={verifyState.verifyMode}
               expectedCode={verifyState.code}
               emailStatus={verifyState.emailStatus}
+              onCheckCloudVerified={handleCheckCloudVerified}
               onVerifySuccess={async (enteredCode) => {
                 await verifyRegistrationCode(enteredCode || verifyState.code)
                 await handleVerifySuccess()
@@ -208,22 +226,22 @@ const AuthPage = () => {
         </div>
 
         {/* Feature Highlights */}
-        <div className="mt-8 grid grid-cols-2 gap-3 text-left">
-          <div className="p-3 rounded-xl bg-storm-900/60 border border-storm-800/80 flex items-center gap-2.5">
-            <Zap className="w-4 h-4 text-electric-400 flex-shrink-0" />
-            <span className="text-xs text-slate-300 font-medium">Full-to-Full Mileage</span>
+        <div className="mt-6 grid grid-cols-2 gap-3 text-left">
+          <div className="p-3 rounded-xl bg-[#152432] border border-[#2A4359] flex items-center gap-2.5">
+            <Zap className="w-4 h-4 text-[#F4BAA3] flex-shrink-0" />
+            <span className="text-xs text-[#F4F0E2] font-medium">Full-to-Full Mileage</span>
           </div>
-          <div className="p-3 rounded-xl bg-storm-900/60 border border-storm-800/80 flex items-center gap-2.5">
-            <BarChart2 className="w-4 h-4 text-electric-300 flex-shrink-0" />
-            <span className="text-xs text-slate-300 font-medium">8 Recharts Analytics</span>
+          <div className="p-3 rounded-xl bg-[#152432] border border-[#2A4359] flex items-center gap-2.5">
+            <BarChart2 className="w-4 h-4 text-[#A6C8E2] flex-shrink-0" />
+            <span className="text-xs text-[#F4F0E2] font-medium">8 Analytics Charts</span>
           </div>
-          <div className="p-3 rounded-xl bg-storm-900/60 border border-storm-800/80 flex items-center gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-amber-400 flex-shrink-0" />
-            <span className="text-xs text-slate-300 font-medium">Bank-Grade PDF Reports</span>
+          <div className="p-3 rounded-xl bg-[#152432] border border-[#2A4359] flex items-center gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-[#619DC6] flex-shrink-0" />
+            <span className="text-xs text-[#F4F0E2] font-medium">Bank-Grade PDFs</span>
           </div>
-          <div className="p-3 rounded-xl bg-storm-900/60 border border-storm-800/80 flex items-center gap-2.5">
-            <Bell className="w-4 h-4 text-electric-200 flex-shrink-0" />
-            <span className="text-xs text-slate-300 font-medium">Service Reminders</span>
+          <div className="p-3 rounded-xl bg-[#152432] border border-[#2A4359] flex items-center gap-2.5">
+            <Bell className="w-4 h-4 text-[#F4BAA3] flex-shrink-0" />
+            <span className="text-xs text-[#F4F0E2] font-medium">Service Reminders</span>
           </div>
         </div>
       </div>

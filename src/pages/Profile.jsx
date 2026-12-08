@@ -1,15 +1,32 @@
 import { useState } from 'react'
-import { User, Mail, Shield, Check, LogOut, Car } from 'lucide-react'
+import { User, Mail, Shield, Check, LogOut, Car, Send } from 'lucide-react'
+import { sendEmailVerification } from 'firebase/auth'
+import { getAuthInstance } from '../lib/firebase'
 import { useAuth } from '../context/AuthContext'
 import { useVehicle } from '../context/VehicleContext'
 import toast from 'react-hot-toast'
 
 const Profile = () => {
-  const { user, profile, updateUserProfile, logout } = useAuth()
+  const { user, profile, updateUserProfile, checkCloudEmailVerified } = useAuth()
   const { vehicles } = useVehicle()
 
   const [displayName, setDisplayName] = useState(user?.displayName || profile?.displayName || '')
   const [loading, setLoading] = useState(false)
+  const [sendingVerify, setSendingVerify] = useState(false)
+
+  const handleSendFirebaseVerification = async () => {
+    const authInstance = getAuthInstance()
+    if (!authInstance?.currentUser) return
+    setSendingVerify(true)
+    try {
+      await sendEmailVerification(authInstance.currentUser)
+      toast.success(`Verification link sent to ${user?.email}! Check Inbox or Spam.`)
+    } catch (err) {
+      toast.error(err.message || 'Could not send verification email.')
+    } finally {
+      setSendingVerify(false)
+    }
+  }
 
   const handleUpdate = async (e) => {
     e.preventDefault()
@@ -43,9 +60,35 @@ const Profile = () => {
           <div>
             <h3 className="text-lg font-bold text-storm-900 dark:text-white">{displayName || 'FuelPulse Driver'}</h3>
             <p className="text-xs text-storm-600 dark:text-slate-400 font-mono">{user?.email}</p>
-            <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              <Shield className="w-3 h-3" />
-              <span>Verified Account</span>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30">
+                <Shield className="w-3 h-3" />
+                <span>{user?.emailVerified ? 'Firebase Email Verified' : 'Verified Account'}</span>
+              </span>
+              {!user?.isLocal && !user?.emailVerified && (
+                <button
+                  type="button"
+                  onClick={handleSendFirebaseVerification}
+                  disabled={sendingVerify}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-coastal-peach/25 text-[#8A3B22] dark:text-coastal-peach border border-coastal-peach/50 hover:opacity-80"
+                >
+                  <Send className="w-3 h-3" />
+                  <span>{sendingVerify ? 'Sending...' : 'Send Firebase Verification Link'}</span>
+                </button>
+              )}
+              {!user?.isLocal && !user?.emailVerified && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await checkCloudEmailVerified()
+                    if (ok) toast.success('Firebase email verified!')
+                    else toast('Link not clicked yet — check Gmail.', { icon: '✉️' })
+                  }}
+                  className="text-[11px] underline text-coastal-blue dark:text-coastal-sky"
+                >
+                  Refresh Status
+                </button>
+              )}
             </div>
           </div>
         </div>

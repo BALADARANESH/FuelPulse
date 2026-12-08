@@ -4,32 +4,32 @@
 
 @layer base {
   :root {
-    --bg-primary: #0d151e;
-    --bg-surface: #17222d;
-    --bg-card: #22303e;
-    --border-color: #384959;
-    --text-primary: #f1f7fe;
-    --text-secondary: #88bdf2;
+    --bg-primary: #0F1A24;
+    --bg-surface: #152432;
+    --bg-card: #1B2E3F;
+    --border-color: #2A4359;
+    --text-primary: #F4F0E2;
+    --text-secondary: #A6C8E2;
     color-scheme: dark;
   }
 
   html.light {
-    --bg-primary: #f1f7fe;
-    --bg-surface: #ffffff;
-    --bg-card: #ffffff;
-    --border-color: #d1e2f2;
-    --text-primary: #17222d;
-    --text-secondary: #4f6479;
+    --bg-primary: #F4F0E2;
+    --bg-surface: #FAF8F1;
+    --bg-card: #FFFFFF;
+    --border-color: #A6C8E2;
+    --text-primary: #162636;
+    --text-secondary: #3D6483;
     color-scheme: light;
   }
 
   body {
-    @apply antialiased min-h-screen transition-colors duration-200;
+    @apply antialiased min-h-screen;
     background-color: var(--bg-primary);
     color: var(--text-primary);
   }
 
-  /* Custom scrollbar */
+  /* Custom lightweight scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -38,80 +38,80 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #384959;
+    background: #2A4359;
     border-radius: 3px;
   }
   html.light ::-webkit-scrollbar-thumb {
-    background: #bdddfc;
+    background: #A6C8E2;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #6a89a7;
+    background: #619DC6;
   }
 }
 
 @layer components {
-  /* Dynamic Cards */
+  /* Fast GPU-friendly Cards (no expensive backdrop-blur on scroll containers) */
   .card {
-    @apply rounded-2xl p-4 lg:p-6 backdrop-blur-sm transition-all duration-200;
+    @apply rounded-2xl p-4 lg:p-5 transition-colors duration-150;
     background-color: var(--bg-card);
     border: 1px solid var(--border-color);
   }
 
   html.dark .card {
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
   }
 
   html.light .card {
-    box-shadow: 0 4px 20px rgba(106, 137, 167, 0.12);
+    box-shadow: 0 2px 12px rgba(97, 157, 198, 0.14);
   }
 
   .card-hover {
-    @apply hover:border-electric-400 hover:shadow-electric-400/10 hover:-translate-y-0.5;
+    @apply hover:border-coastal-blue;
   }
 
   /* Buttons */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-electric-600 hover:bg-electric-500 text-white font-semibold text-sm rounded-xl transition-all duration-200 shadow-lg shadow-electric-600/30 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-coastal-blue hover:bg-electric-600 text-white font-semibold text-sm rounded-xl transition-colors duration-150 shadow-sm active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 font-medium text-sm rounded-xl border transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 font-medium text-sm rounded-xl border transition-colors duration-150 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
   }
 
   html.dark .btn-secondary {
-    @apply bg-storm-700/80 hover:bg-storm-600 text-slate-200 border-storm-600;
+    @apply bg-storm-700 hover:bg-storm-600 text-coastal-cream border-storm-600;
   }
 
   html.light .btn-secondary {
-    @apply bg-white hover:bg-storm-50 text-storm-700 border-storm-200 shadow-sm;
+    @apply bg-[#FAF8F1] hover:bg-coastal-sky/20 text-[#162636] border-coastal-sky shadow-sm;
   }
 
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-fuel-500 hover:bg-fuel-600 text-white font-medium text-sm rounded-xl transition-all duration-200 shadow-lg shadow-fuel-500/25 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-fuel-500 hover:bg-fuel-600 text-white font-medium text-sm rounded-xl transition-colors duration-150 shadow-sm active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 px-3 py-2 font-medium text-sm rounded-xl transition-all duration-200 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 px-3 py-2 font-medium text-sm rounded-xl transition-colors duration-150 disabled:opacity-50;
   }
 
   html.dark .btn-ghost {
-    @apply text-slate-400 hover:text-white hover:bg-storm-700/60;
+    @apply text-coastal-sky hover:text-coastal-cream hover:bg-storm-700/60;
   }
 
   html.light .btn-ghost {
-    @apply text-storm-600 hover:text-storm-900 hover:bg-storm-100;
+    @apply text-storm-600 hover:text-[#162636] hover:bg-coastal-sky/20;
   }
 
   /* Inputs */
   .input-field {
-    @apply w-full px-3.5 py-2.5 rounded-xl text-sm transition-colors disabled:opacity-50;
+    @apply w-full px-3.5 py-2.5 rounded-xl text-sm transition-colors duration-150 disabled:opacity-50;
     border: 1px solid var(--border-color);
     background-color: var(--bg-surface);
     color: var(--text-primary);
   }
 
   .input-field:focus {
-    @apply outline-none border-electric-400 ring-1 ring-electric-400;
+    @apply outline-none border-coastal-blue ring-1 ring-coastal-blue;
   }
 
   .label {
@@ -143,9 +143,15 @@
   .badge-green {
     @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30;
   }
+  html.light .badge-green {
+    @apply bg-emerald-500/15 text-emerald-700 border-emerald-500/30;
+  }
 
   .badge-yellow {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-coastal-peach/20 text-coastal-peach border border-coastal-peach/40;
+  }
+  html.light .badge-yellow {
+    @apply bg-coastal-peach/35 text-[#8A3B22] border-coastal-peach;
   }
 
   .badge-red {
@@ -153,10 +159,9 @@
   }
 
   .badge-blue {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-electric-400/15 text-electric-400 border border-electric-400/30;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-coastal-sky/15 text-coastal-sky border border-coastal-sky/30;
   }
-
   html.light .badge-blue {
-    @apply bg-electric-100 text-electric-700 border-electric-200;
+    @apply bg-coastal-sky/30 text-[#225073] border-coastal-sky;
   }
 }

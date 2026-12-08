@@ -19,6 +19,7 @@ const OTAUpdatePrompt = () => {
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange)
 
     let intervalId = null
+    let startupTimeoutId = null
     let regRef = null
 
     const triggerCheck = () => {
@@ -37,7 +38,6 @@ const OTAUpdatePrompt = () => {
       if (!reg) return
       regRef = reg
 
-      // If an update is already waiting
       if (reg.waiting && navigator.serviceWorker.controller) {
         waitingWorkerRef.current = reg.waiting
         setNeedRefresh(true)
@@ -58,8 +58,8 @@ const OTAUpdatePrompt = () => {
         })
       })
 
-      // Check immediately, on focus/online, and every 15 minutes
-      triggerCheck()
+      // Defer initial SW update check so startup stays zero-lag
+      startupTimeoutId = setTimeout(triggerCheck, 4000)
       document.addEventListener('visibilitychange', onVisibilityChange)
       window.addEventListener('online', triggerCheck)
       intervalId = setInterval(triggerCheck, 15 * 60 * 1000)
@@ -69,6 +69,7 @@ const OTAUpdatePrompt = () => {
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange)
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('online', triggerCheck)
+      if (startupTimeoutId) clearTimeout(startupTimeoutId)
       if (intervalId) clearInterval(intervalId)
     }
   }, [])
@@ -83,17 +84,15 @@ const OTAUpdatePrompt = () => {
   if (!needRefresh) return null
 
   return (
-    <div className="fixed top-4 right-4 left-4 sm:left-auto sm:right-6 sm:max-w-md z-50 animate-in slide-in-from-top-4 duration-300">
-      <div className="p-3.5 bg-storm-900 border border-electric-400/50 rounded-2xl shadow-2xl shadow-storm-950/80 flex items-center justify-between gap-3">
+    <div className="fixed top-4 right-4 left-4 sm:left-auto sm:right-6 sm:max-w-md z-50">
+      <div className="p-3.5 bg-storm-900 border border-coastal-blue/60 rounded-2xl shadow-xl flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-electric-500/20 border border-electric-500/30 flex items-center justify-center flex-shrink-0 text-electric-400">
-            <Sparkles className="w-5 h-5 text-amber-400 animate-pulse" />
+          <div className="w-9 h-9 rounded-xl bg-coastal-blue/20 border border-coastal-blue/30 flex items-center justify-center flex-shrink-0">
+            <Sparkles className="w-5 h-5 text-coastal-peach" />
           </div>
           <div>
-            <div className="text-xs font-bold text-white flex items-center gap-1.5">
-              <span>OTA Update Ready!</span>
-            </div>
-            <p className="text-[11px] text-slate-300">
+            <div className="text-xs font-bold text-coastal-cream">OTA Update Ready!</div>
+            <p className="text-[11px] text-coastal-sky">
               A newer version of FuelPulse was downloaded Over-The-Air.
             </p>
           </div>
@@ -102,14 +101,14 @@ const OTAUpdatePrompt = () => {
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
             onClick={handleApplyUpdate}
-            className="px-3 py-1.5 bg-electric-600 hover:bg-electric-500 text-white text-xs font-bold rounded-xl flex items-center gap-1 shadow-md shadow-electric-600/30 transition-all active:scale-95"
+            className="px-3 py-1.5 bg-coastal-blue hover:bg-electric-600 text-white text-xs font-bold rounded-xl flex items-center gap-1 transition-colors"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Update Now</span>
           </button>
           <button
             onClick={() => setNeedRefresh(false)}
-            className="p-1 rounded-lg text-slate-400 hover:text-white"
+            className="p-1 rounded-lg text-coastal-sky hover:text-coastal-cream"
             title="Dismiss"
           >
             <X className="w-4 h-4" />

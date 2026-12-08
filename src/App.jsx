@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import Layout from './components/layout/Layout'
@@ -5,27 +6,35 @@ import LoadingSpinner from './components/ui/LoadingSpinner'
 import InstallPrompt from './components/pwa/InstallPrompt'
 import OTAUpdatePrompt from './components/pwa/OTAUpdatePrompt'
 
-// Pages
+// Eagerly loaded entry pages
 import AuthPage from './pages/AuthPage'
 import Dashboard from './pages/Dashboard'
-import Vehicles from './pages/Vehicles'
-import AddFuel from './pages/AddFuel'
-import TripHistory from './pages/TripHistory'
-import MileageAnalytics from './pages/MileageAnalytics'
-import FuelExpenses from './pages/FuelExpenses'
-import ServiceMaintenance from './pages/ServiceMaintenance'
-import FuelStations from './pages/FuelStations'
-import Reports from './pages/Reports'
-import Settings from './pages/Settings'
-import Profile from './pages/Profile'
+
+// Lazy-loaded feature pages for fast initial startup and zero lag
+const Vehicles = lazy(() => import('./pages/Vehicles'))
+const AddFuel = lazy(() => import('./pages/AddFuel'))
+const TripHistory = lazy(() => import('./pages/TripHistory'))
+const MileageAnalytics = lazy(() => import('./pages/MileageAnalytics'))
+const FuelExpenses = lazy(() => import('./pages/FuelExpenses'))
+const ServiceMaintenance = lazy(() => import('./pages/ServiceMaintenance'))
+const FuelStations = lazy(() => import('./pages/FuelStations'))
+const Reports = lazy(() => import('./pages/Reports'))
+const Settings = lazy(() => import('./pages/Settings'))
+const Profile = lazy(() => import('./pages/Profile'))
+
+const PageFallback = () => (
+  <div className="py-16 flex items-center justify-center">
+    <LoadingSpinner text="Loading view..." />
+  </div>
+)
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth()
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-navy-950 flex items-center justify-center">
-        <LoadingSpinner size="lg" text="Authenticating with FuelPulse..." />
+      <div className="min-h-screen bg-coastal-cream dark:bg-storm-950 flex items-center justify-center">
+        <LoadingSpinner size="lg" text="Connecting to FuelPulse..." />
       </div>
     )
   }
@@ -34,7 +43,11 @@ const ProtectedRoute = ({ children }) => {
     return <Navigate to="/auth" replace />
   }
 
-  return <Layout>{children}</Layout>
+  return (
+    <Layout>
+      <Suspense fallback={<PageFallback />}>{children}</Suspense>
+    </Layout>
+  )
 }
 
 const App = () => {

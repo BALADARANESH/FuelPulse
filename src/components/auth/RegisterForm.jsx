@@ -28,18 +28,23 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
 
     setLoading(true)
     try {
-      const { code, email: targetEmail, emailStatus } = await initiateRegistration(email, password, displayName)
-      if (emailStatus?.sentViaApi) {
-        toast.success(`Verification code sent to ${targetEmail}!`)
-      } else if (emailStatus?.needsActivation) {
-        toast('Check Gmail for FormSubmit activation link, or tap Show Code below.', { icon: '✉️', duration: 6000 })
+      const res = await initiateRegistration(email, password, displayName)
+      if (res?.mode === 'firebase-link') {
+        toast.success(`Verification email sent to ${res.email}! Check your Gmail inbox or spam.`)
+      } else if (res?.emailStatus?.sentViaApi) {
+        toast.success(`Verification code sent to ${res.email}!`)
       } else {
-        toast.success(`Verification step ready for ${targetEmail}!`)
+        toast.success(`Verification ready for ${res.email}!`)
       }
-      onCodeSent({ email: targetEmail, code, emailStatus })
+      onCodeSent(res)
     } catch (err) {
       console.error(err)
-      setError(err.message || 'Failed to initiate registration.')
+      const errCode = err?.code || ''
+      if (errCode.includes('email-already-in-use')) {
+        setError('This email already has an account. Please switch to Sign In or check your password.')
+      } else {
+        setError(err.message || 'Failed to initiate registration.')
+      }
     } finally {
       setLoading(false)
     }

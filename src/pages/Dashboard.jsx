@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import isBetween from 'dayjs/plugin/isBetween'
 dayjs.extend(isBetween)
@@ -29,6 +29,7 @@ import { MonthlyExpenseChart, MonthlyMileageChart } from '../components/analytic
 const Dashboard = () => {
   const { user, isFirebaseConfigured } = useAuth()
   const { vehicles, selectedVehicle, switchVehicle } = useVehicle()
+  const navigate = useNavigate()
 
   const [fuelEntries, setFuelEntries] = useState([])
   const [trips, setTrips] = useState([])
@@ -155,26 +156,26 @@ const Dashboard = () => {
     <div className="space-y-6">
       {/* Cloud Sync / Local Storage Notice */}
       {!isFirebaseConfigured ? (
-        <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-200">
+        <div className="p-3 bg-coastal-peach/20 border border-coastal-peach/50 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#6E2D17] dark:text-coastal-peach">
           <div className="flex items-center gap-2">
-            <Cloud className="w-4 h-4 text-amber-400 flex-shrink-0" />
+            <Cloud className="w-4 h-4 text-[#A84D30] dark:text-coastal-peach flex-shrink-0" />
             <span>
-              <strong>Local Browser Mode:</strong> Data is currently stored only on this browser. Enable <strong>Cloud Sync</strong> to access your vehicles & fuel history from any phone or PC using your email & password.
+              <strong>Local Browser Mode:</strong> Data is currently stored only on this browser. Enable <strong>Cloud Sync</strong> to access your vehicles &amp; fuel history from any phone or PC using your email &amp; password.
             </span>
           </div>
-          <Link to="/settings" className="underline font-bold text-white hover:text-amber-300 flex-shrink-0">
+          <Link to="/settings" className="underline font-bold text-[#162636] dark:text-coastal-cream hover:opacity-80 flex-shrink-0">
             Enable Cloud Sync →
           </Link>
         </div>
       ) : user?.isLocal ? (
-        <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-200">
+        <div className="p-3 bg-coastal-peach/20 border border-coastal-peach/50 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#6E2D17] dark:text-coastal-peach">
           <div className="flex items-center gap-2">
-            <Cloud className="w-4 h-4 text-amber-400 flex-shrink-0" />
+            <Cloud className="w-4 h-4 text-[#A84D30] dark:text-coastal-peach flex-shrink-0" />
             <span>
-              <strong>Cloud Connected (Local Session Active):</strong> Sign out and sign in with your Email & Password to sync your data to Firebase Cloud.
+              <strong>Cloud Connected (Local Session Active):</strong> Sign out and sign in with your Email &amp; Password to sync your data to Firebase Cloud.
             </span>
           </div>
-          <Link to="/settings" className="underline font-bold text-white hover:text-amber-300 flex-shrink-0">
+          <Link to="/settings" className="underline font-bold text-[#162636] dark:text-coastal-cream hover:opacity-80 flex-shrink-0">
             Sync Settings →
           </Link>
         </div>
@@ -182,9 +183,9 @@ const Dashboard = () => {
 
       {/* Empty Garage Quick Restore Banner */}
       {vehicles.length === 0 && (
-        <div className="p-3.5 bg-electric-500/10 border border-electric-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5 text-storm-900 dark:text-slate-200">
-            <History className="w-4 h-4 text-electric-400 flex-shrink-0" />
+        <div className="p-3.5 bg-coastal-blue/15 border border-coastal-blue/40 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 text-[#162636] dark:text-coastal-cream">
+            <History className="w-4 h-4 text-coastal-blue dark:text-coastal-sky flex-shrink-0" />
             <span>
               Missing your previous <strong>Bullet (TN37CJ8205)</strong> data? Restore your 6 refuel entries (1069 km – 1284 km) in 1 click.
             </span>
@@ -238,10 +239,10 @@ const Dashboard = () => {
       </div>
 
       {/* Filter Row: Vehicle Picker & Date Presets */}
-      <div className="p-3 bg-white dark:bg-storm-900 rounded-2xl border border-storm-200 dark:border-storm-700/80 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shadow-sm transition-colors">
+      <div className="p-3 bg-white dark:bg-storm-800 rounded-2xl border border-coastal-sky dark:border-storm-700 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shadow-sm">
         {/* Vehicle Filter Selector */}
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-storm-600 dark:text-slate-400 flex-shrink-0">
+          <span className="text-xs font-semibold uppercase tracking-wider text-storm-600 dark:text-coastal-sky flex-shrink-0">
             Vehicle:
           </span>
           <select
@@ -404,7 +405,7 @@ const Dashboard = () => {
         <FuelEntryTable
           entries={filteredFuelEntries.slice(0, 5)}
           vehicles={vehicles}
-          onAddFirst={() => window.location.href = '/add-fuel'}
+          onAddFirst={() => navigate('/add-fuel')}
         />
       </div>
 

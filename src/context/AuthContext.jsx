@@ -4,6 +4,7 @@ import {
   signInWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
+  sendEmailVerification,
   updateProfile as updateFirebaseProfile,
   onAuthStateChanged,
 } from 'firebase/auth'
@@ -102,8 +103,9 @@ export const AuthProvider = ({ children }) => {
     }
   })
 
+  // Background non-blocking post-login sync & recovery
   const syncAfterLogin = useCallback(async (activeUser, rawEmail = '') => {
-    if (!activeUser?.uid) return
+    if (!activeUser?.uid || activeUser.isVerified === false) return
     try {
       if (isCloudReady() && !activeUser.isLocal) {
         const localUids = getCandidateLocalUids(rawEmail || activeUser.email)
@@ -124,35 +126,55 @@ export const AuthProvider = ({ children }) => {
       try {
         const unsub = onAuthStateChanged(authInstance, async (firebaseUser) => {
           if (firebaseUser) {
-            const verifiedUser = {
+            let p = null
+            try {
+              p = await getProfile(firebaseUser.uid)
+            } catch {
+              p = null
+            }
+
+            // Verified if Firebase emailVerified is true OR existing profile was already marked verified
+            const isVerified = Boolean(firebaseUser.emailVerified || p?.isVerified === true)
+
+            const cloudUser = {
               uid: firebaseUser.uid,
               email: firebaseUser.email,
-              displayName: firebaseUser.displayName || firebaseUser.email?.split('@')[0],
+              displayName: firebaseUser.displayName || p?.displayName || firebaseUser.email?.split('@')[0],
               photoURL: firebaseUser.photoURL || null,
               isLocal: false,
-              isVerified: true,
+              isVerified,
+              emailVerified: firebaseUser.emailVerified,
             }
-            // Clear stale local session so cloud user takes precedence
+
             localStorage.removeItem('fuelpulse_local_user')
-            await syncAfterLogin(verifiedUser, firebaseUser.email)
-            setUser(verifiedUser)
-            try {
-              const p = await getProfile(firebaseUser.uid)
-              setProfile(p || { id: firebaseUser.uid, email: firebaseUser.email, displayName: verifiedUser.displayName })
-            } catch {
-              setProfile({ id: firebaseUser.uid, email: firebaseUser.email, displayName: verifiedUser.displayName })
+            setUser(cloudUser)
+            setProfile(p || { id: firebaseUser.uid, email: firebaseUser.email, displayName: cloudUser.displayName, isVerified })
+            setLoading(false)
+
+            if (isVerified) {
+              // Run cloud migration / recovery in background without blocking UI
+              syncAfterLogin(cloudUser, firebaseUser.email)
+            } else {
+              // Keep user on verification screen until email link is clicked
+              const pending = {
+                email: firebaseUser.email,
+                displayName: cloudUser.displayName,
+                mode: 'firebase-link',
+                createdAt: Date.now(),
+              }
+              setPendingRegistration(pending)
+              localStorage.setItem('fuelpulse_pending_reg', JSON.stringify(pending))
             }
           } else {
-            // Check if there is a local offline session when signed out of Firebase
             const localUserRaw = localStorage.getItem('fuelpulse_local_user')
             if (localUserRaw) {
               try {
                 const u = JSON.parse(localUserRaw)
                 if (u.isVerified !== false) {
                   setUser(u)
-                  const p = await getProfile(u.uid)
-                  setProfile(p)
                   setLoading(false)
+                  getProfile(u.uid).then((p) => setProfile(p)).catch(() => {})
+                  syncAfterLogin(u, u.email)
                   return
                 }
               } catch {
@@ -161,8 +183,8 @@ export const AuthProvider = ({ children }) => {
             }
             setUser(null)
             setProfile(null)
+            setLoading(false)
           }
-          setLoading(false)
         })
         return unsub
       } catch (err) {
@@ -170,17 +192,16 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // Fallback: Check local storage for persistent local login session
+    // Local fallback session (instant non-blocking load)
     const localUserRaw = localStorage.getItem('fuelpulse_local_user')
     if (localUserRaw) {
       try {
         const u = JSON.parse(localUserRaw)
         if (u.isVerified !== false) {
-          syncAfterLogin(u, u.email).then(() => {
-            setUser(u)
-            getProfile(u.uid).then((p) => setProfile(p)).catch(() => {})
-            setLoading(false)
-          })
+          setUser(u)
+          setLoading(false)
+          getProfile(u.uid).then((p) => setProfile(p)).catch(() => {})
+          syncAfterLogin(u, u.email)
           return
         }
       } catch {
@@ -191,14 +212,76 @@ export const AuthProvider = ({ children }) => {
     setLoading(false)
   }, [cloudEnabled, syncAfterLogin])
 
-  // Step 1: Initiate registration and generate verification code
+  // Step 1: Initiate registration
+  // - In Cloud Mode: creates Firebase Auth user and sends REAL Google Firebase Verification Email!
+  // - In Local Mode: generates 6-digit OTP code.
   const initiateRegistration = async (email, password, displayName) => {
     const normEmail = normalizeEmail(email)
-    const code = Math.floor(100000 + Math.random() * 900000).toString()
+    const cleanName = displayName.trim()
+    const authInstance = getAuthInstance()
 
+    if (isCloudReady() && authInstance) {
+      try {
+        let fbUser = null
+        try {
+          const cred = await createUserWithEmailAndPassword(authInstance, normEmail, password)
+          fbUser = cred.user
+          await updateFirebaseProfile(fbUser, { displayName: cleanName })
+        } catch (createErr) {
+          // If user started registration earlier without clicking the email link, allow signing in to resend verification
+          if (createErr?.code === 'auth/email-already-in-use') {
+            try {
+              const signCred = await signInWithEmailAndPassword(authInstance, normEmail, password)
+              if (signCred.user.emailVerified) {
+                throw new Error('This email is already registered and verified. Please Sign In instead.')
+              }
+              fbUser = signCred.user
+            } catch (signErr) {
+              if (signErr.message?.includes('already registered')) throw signErr
+              throw createErr
+            }
+          } else {
+            throw createErr
+          }
+        }
+
+        await createProfile(fbUser.uid, {
+          email: normEmail,
+          displayName: cleanName,
+          photoURL: null,
+          isVerified: false,
+        })
+
+        // Send genuine Firebase verification email to inbox
+        await sendEmailVerification(fbUser)
+
+        const pendingData = {
+          email: normEmail,
+          displayName: cleanName,
+          mode: 'firebase-link',
+          createdAt: Date.now(),
+        }
+        setPendingRegistration(pendingData)
+        localStorage.setItem('fuelpulse_pending_reg', JSON.stringify(pendingData))
+
+        return {
+          mode: 'firebase-link',
+          email: normEmail,
+          emailStatus: { sentViaApi: true, provider: 'firebase' },
+        }
+      } catch (err) {
+        const errCode = err?.code || ''
+        if (!errCode.includes('api-key-not-valid') && !errCode.includes('invalid-api-key')) {
+          throw err
+        }
+      }
+    }
+
+    // Local / Offline Mode 6-digit OTP fallback
+    const code = Math.floor(100000 + Math.random() * 900000).toString()
     let emailStatus = { sentViaApi: false, needsActivation: false, apiMessage: '' }
     try {
-      const res = await sendVerificationCodeEmail(normEmail, code, displayName)
+      const res = await sendVerificationCodeEmail(normEmail, code, cleanName)
       emailStatus = {
         sentViaApi: Boolean(res?.sentViaApi),
         needsActivation: Boolean(res?.needsActivation),
@@ -211,19 +294,59 @@ export const AuthProvider = ({ children }) => {
     const pendingData = {
       email: normEmail,
       password,
-      displayName: displayName.trim(),
+      displayName: cleanName,
       code,
+      mode: 'otp',
       emailStatus,
       createdAt: Date.now(),
-      expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes
+      expiresAt: Date.now() + 10 * 60 * 1000,
     }
     setPendingRegistration(pendingData)
     localStorage.setItem('fuelpulse_pending_reg', JSON.stringify(pendingData))
 
-    return { code, email: normEmail, emailStatus }
+    return { mode: 'otp', code, email: normEmail, emailStatus }
   }
 
-  // Step 2: Verify code and complete account registration
+  // Check if user has clicked Firebase's real email verification link
+  const checkCloudEmailVerified = async () => {
+    const authInstance = getAuthInstance()
+    if (!isCloudReady() || !authInstance?.currentUser) return false
+
+    await authInstance.currentUser.reload()
+    const refreshed = authInstance.currentUser
+
+    if (refreshed.emailVerified) {
+      const normEmail = normalizeEmail(refreshed.email)
+      await updateProfile(refreshed.uid, { isVerified: true })
+
+      const verifiedUser = {
+        uid: refreshed.uid,
+        email: refreshed.email,
+        displayName: refreshed.displayName || normEmail.split('@')[0],
+        photoURL: refreshed.photoURL || null,
+        isLocal: false,
+        isVerified: true,
+        emailVerified: true,
+      }
+
+      setPendingRegistration(null)
+      localStorage.removeItem('fuelpulse_pending_reg')
+      setUser(verifiedUser)
+      setProfile({
+        id: verifiedUser.uid,
+        email: verifiedUser.email,
+        displayName: verifiedUser.displayName,
+        isVerified: true,
+      })
+
+      syncAfterLogin(verifiedUser, verifiedUser.email)
+      return true
+    }
+
+    return false
+  }
+
+  // Step 2 (Local Mode OTP verification)
   const verifyRegistrationCode = async (enteredCode) => {
     if (!pendingRegistration) {
       throw new Error('No pending registration found. Please register again.')
@@ -240,70 +363,48 @@ export const AuthProvider = ({ children }) => {
     const { email, password, displayName } = pendingRegistration
     const normEmail = normalizeEmail(email)
     const pwHash = await hashPassword(password)
-    let activeUser = null
+    const uid = getHashUid(normEmail)
 
-    const authInstance = getAuthInstance()
-    if (isCloudReady() && authInstance) {
-      try {
-        const { user: newUser } = await createUserWithEmailAndPassword(authInstance, normEmail, password)
-        await updateFirebaseProfile(newUser, { displayName })
-        await createProfile(newUser.uid, { email: normEmail, displayName, photoURL: null, isVerified: true })
-        activeUser = {
-          uid: newUser.uid,
-          email: normEmail,
-          displayName,
-          isLocal: false,
-          isVerified: true,
-        }
-        await syncAfterLogin(activeUser, normEmail)
-      } catch (err) {
-        const code = err.code || ''
-        const msg = err.message || ''
-        if (
-          code.includes('api-key-not-valid') ||
-          code.includes('invalid-api-key') ||
-          msg.includes('api-key-not-valid')
-        ) {
-          console.warn('Firebase key not valid, finalizing local verified account.')
-        } else {
-          throw err
-        }
-      }
+    const activeUser = {
+      uid,
+      email: normEmail,
+      displayName: displayName || normEmail.split('@')[0],
+      isLocal: true,
+      isVerified: true,
     }
 
-    if (!activeUser) {
-      const uid = getHashUid(normEmail)
-      activeUser = {
-        uid,
-        email: normEmail,
-        displayName: displayName || normEmail.split('@')[0],
-        isLocal: true,
-        isVerified: true,
-      }
-      saveLocalAccount(normEmail, {
-        uid,
-        displayName: activeUser.displayName,
-        passwordHash: pwHash,
-        createdAt: new Date().toISOString(),
-      })
-      localStorage.setItem('fuelpulse_local_user', JSON.stringify(activeUser))
-      await createProfile(uid, { email: normEmail, displayName: activeUser.displayName, isVerified: true })
-      await syncAfterLogin(activeUser, normEmail)
-    }
+    saveLocalAccount(normEmail, {
+      uid,
+      displayName: activeUser.displayName,
+      passwordHash: pwHash,
+      createdAt: new Date().toISOString(),
+    })
+    localStorage.setItem('fuelpulse_local_user', JSON.stringify(activeUser))
+    await createProfile(uid, { email: normEmail, displayName: activeUser.displayName, isVerified: true })
 
     setPendingRegistration(null)
     localStorage.removeItem('fuelpulse_pending_reg')
 
     setUser(activeUser)
     setProfile({ id: activeUser.uid, email: normEmail, displayName: activeUser.displayName, isVerified: true })
+    syncAfterLogin(activeUser, normEmail)
     return activeUser
   }
 
-  // Resend verification code
+  // Resend verification email / code
   const resendRegistrationCode = async () => {
     if (!pendingRegistration) return null
-    const newCode = Math.floor(100000 + Math.random() * 900000).toString()
 
+    const authInstance = getAuthInstance()
+    if (isCloudReady() && authInstance?.currentUser && pendingRegistration.mode === 'firebase-link') {
+      await sendEmailVerification(authInstance.currentUser)
+      return {
+        mode: 'firebase-link',
+        emailStatus: { sentViaApi: true, provider: 'firebase' },
+      }
+    }
+
+    const newCode = Math.floor(100000 + Math.random() * 900000).toString()
     let emailStatus = { sentViaApi: false, needsActivation: false, apiMessage: '' }
     try {
       const res = await sendVerificationCodeEmail(
@@ -330,12 +431,20 @@ export const AuthProvider = ({ children }) => {
     setPendingRegistration(updated)
     localStorage.setItem('fuelpulse_pending_reg', JSON.stringify(updated))
 
-    return { code: newCode, emailStatus }
+    return { mode: 'otp', code: newCode, emailStatus }
   }
 
-  const cancelRegistration = () => {
+  const cancelRegistration = async () => {
     setPendingRegistration(null)
     localStorage.removeItem('fuelpulse_pending_reg')
+    const authInstance = getAuthInstance()
+    if (isCloudReady() && authInstance?.currentUser && !authInstance.currentUser.emailVerified) {
+      try {
+        await signOut(authInstance)
+      } catch {
+        // ignore
+      }
+    }
   }
 
   const login = async (email, password) => {
@@ -346,59 +455,44 @@ export const AuthProvider = ({ children }) => {
     if (isCloudReady() && authInstance) {
       try {
         const res = await signInWithEmailAndPassword(authInstance, normEmail, password)
+        const p = await getProfile(res.user.uid)
+        const isVerified = Boolean(res.user.emailVerified || p?.isVerified === true)
+
         const cloudUser = {
           uid: res.user.uid,
           email: res.user.email || normEmail,
-          displayName: res.user.displayName || normEmail.split('@')[0],
+          displayName: res.user.displayName || p?.displayName || normEmail.split('@')[0],
           photoURL: res.user.photoURL || null,
           isLocal: false,
-          isVerified: true,
+          isVerified,
+          emailVerified: res.user.emailVerified,
         }
+
         localStorage.removeItem('fuelpulse_local_user')
-        await syncAfterLogin(cloudUser, email)
         setUser(cloudUser)
-        const p = await getProfile(cloudUser.uid)
-        setProfile(p || { id: cloudUser.uid, email: cloudUser.email, displayName: cloudUser.displayName, isVerified: true })
+        setProfile(p || { id: cloudUser.uid, email: cloudUser.email, displayName: cloudUser.displayName, isVerified })
+
+        if (isVerified) {
+          setPendingRegistration(null)
+          localStorage.removeItem('fuelpulse_pending_reg')
+          syncAfterLogin(cloudUser, email)
+        } else {
+          // Send fresh verification email if unverified user tries signing in
+          await sendEmailVerification(res.user).catch(() => {})
+          const pending = {
+            email: cloudUser.email,
+            displayName: cloudUser.displayName,
+            mode: 'firebase-link',
+            createdAt: Date.now(),
+          }
+          setPendingRegistration(pending)
+          localStorage.setItem('fuelpulse_pending_reg', JSON.stringify(pending))
+        }
+
         return cloudUser
       } catch (err) {
         const code = err.code || ''
         const msg = err.message || ''
-
-        // If user had a verified local account with this password before connecting Firebase, auto-provision in Cloud Auth
-        const accounts = getLocalAccounts()
-        const existingLocal = accounts[normEmail]
-        if (
-          (code.includes('user-not-found') || code.includes('invalid-credential')) &&
-          existingLocal &&
-          existingLocal.passwordHash === pwHash
-        ) {
-          try {
-            const { user: newUser } = await createUserWithEmailAndPassword(authInstance, normEmail, password)
-            if (existingLocal.displayName) {
-              await updateFirebaseProfile(newUser, { displayName: existingLocal.displayName })
-            }
-            const cloudUser = {
-              uid: newUser.uid,
-              email: normEmail,
-              displayName: existingLocal.displayName || normEmail.split('@')[0],
-              isLocal: false,
-              isVerified: true,
-            }
-            await createProfile(newUser.uid, {
-              email: normEmail,
-              displayName: cloudUser.displayName,
-              isVerified: true,
-            })
-            await syncAfterLogin(cloudUser, email)
-            localStorage.removeItem('fuelpulse_local_user')
-            setUser(cloudUser)
-            setProfile({ id: cloudUser.uid, email: normEmail, displayName: cloudUser.displayName, isVerified: true })
-            return cloudUser
-          } catch {
-            // Fall through and throw original error if provisioning fails (e.g. account exists with different password)
-          }
-        }
-
         if (
           code.includes('api-key-not-valid') ||
           code.includes('invalid-api-key') ||
@@ -411,7 +505,7 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // Local Login (checks password hash if account is registered locally)
+    // Local Login fallback
     const accounts = getLocalAccounts()
     const existingAccount = accounts[normEmail]
     if (existingAccount?.passwordHash && existingAccount.passwordHash !== pwHash) {
@@ -437,15 +531,18 @@ export const AuthProvider = ({ children }) => {
     }
 
     localStorage.setItem('fuelpulse_local_user', JSON.stringify(localUser))
-    await syncAfterLogin(localUser, email)
-    const p = await getProfile(uid)
     setUser(localUser)
-    setProfile(p || { id: uid, email: normEmail, displayName: localUser.displayName, isVerified: true })
+    getProfile(uid).then((p) =>
+      setProfile(p || { id: uid, email: normEmail, displayName: localUser.displayName, isVerified: true })
+    )
+    syncAfterLogin(localUser, email)
     return localUser
   }
 
   const logout = async () => {
     localStorage.removeItem('fuelpulse_local_user')
+    localStorage.removeItem('fuelpulse_pending_reg')
+    setPendingRegistration(null)
     setUser(null)
     setProfile(null)
     const authInstance = getAuthInstance()
@@ -494,9 +591,6 @@ export const AuthProvider = ({ children }) => {
     await refreshProfile()
   }
 
-  /**
-   * Connect Firebase Cloud Sync at runtime using pasted config, then sync local data
-   */
   const connectCloudSync = async (rawConfigInput) => {
     const parsed = saveRuntimeFirebaseConfig(rawConfigInput)
     setCloudEnabled(isCloudReady())
@@ -526,6 +620,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         initiateRegistration,
         verifyRegistrationCode,
+        checkCloudEmailVerified,
         resendRegistrationCode,
         cancelRegistration,
         pendingRegistration,
