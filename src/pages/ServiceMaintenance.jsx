@@ -166,8 +166,8 @@ const ServiceMaintenance = () => {
           </select>
         </div>
 
-        <span className="text-xs text-slate-400">
-          Services Logged: <strong className="text-white">{displayedRecords.length}</strong>
+        <span className="text-xs text-[#486B8A] dark:text-coastal-sky">
+          Services Logged: <strong className="text-[#1E293B] dark:text-coastal-cream">{displayedRecords.length}</strong>
         </span>
       </div>
 

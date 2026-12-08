@@ -18,6 +18,7 @@ import toast from 'react-hot-toast'
 import { calculateMileageMetrics } from '../lib/mileageEngine'
 import { formatCurrency, formatDistance, formatQuantity, formatMileage } from '../lib/formatters'
 import StatCard from '../components/ui/StatCard'
+import ThreeDHeroBanner from '../components/ui/ThreeDHeroBanner'
 import DateRangePicker, { getPresetRange } from '../components/ui/DateRangePicker'
 import ServiceReminder from '../components/service/ServiceReminder'
 import QuickRideModal from '../components/vehicles/QuickRideModal'
@@ -264,6 +265,13 @@ const Dashboard = () => {
           onRangeChange={(range) => setDateRange(range)}
         />
       </div>
+
+      {/* 3D Interactive Fuel & Telemetry Hero Card */}
+      <ThreeDHeroBanner
+        vehicle={targetVehicle}
+        metrics={mileageMetrics}
+        effectiveDistance={effectiveDistance}
+      />
 
       {/* Service Due Reminder Banner if Active Vehicle */}
       {targetVehicle && (

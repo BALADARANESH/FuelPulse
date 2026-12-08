@@ -155,29 +155,29 @@ const VerifyCodeForm = ({
     return (
       <div className="space-y-5">
         <div className="text-center">
-          <div className="w-14 h-14 rounded-2xl bg-coastal-blue/15 border border-coastal-blue/40 text-coastal-sky flex items-center justify-center mx-auto mb-3">
+          <div className="w-14 h-14 rounded-2xl bg-coastal-sky/30 dark:bg-coastal-blue/15 border border-coastal-sky dark:border-coastal-blue/40 text-coastal-blue dark:text-coastal-sky flex items-center justify-center mx-auto mb-3 icon-3d">
             <Mail className="w-7 h-7" />
           </div>
-          <h3 className="text-lg font-bold text-coastal-cream">Verify Your Email Inbox</h3>
-          <p className="text-xs text-coastal-sky mt-1 leading-relaxed">
+          <h3 className="text-lg font-bold text-[#1E293B] dark:text-coastal-cream">Verify Your Email Inbox</h3>
+          <p className="text-xs text-[#486B8A] dark:text-coastal-sky mt-1 leading-relaxed">
             We sent a real verification email to:
-            <span className="block font-bold text-coastal-cream text-sm mt-0.5">{email}</span>
+            <span className="block font-bold text-[#1E293B] dark:text-coastal-cream text-sm mt-0.5">{email}</span>
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-coastal-blue/10 border border-coastal-blue/35 text-center space-y-2.5">
-          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-coastal-peach">
+        <div className="p-4 rounded-2xl bg-coastal-sky/20 dark:bg-coastal-blue/10 border border-coastal-sky dark:border-coastal-blue/35 text-center space-y-2.5">
+          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#8A3B22] dark:text-coastal-peach">
             <ShieldCheck className="w-4 h-4 flex-shrink-0" />
             <span>Verification Link Sent via Firebase Auth</span>
           </div>
-          <p className="text-[11px] text-coastal-cream/90 leading-relaxed">
+          <p className="text-[11px] text-[#1E293B]/85 dark:text-coastal-cream/90 leading-relaxed">
             Open Gmail (check <strong>Inbox</strong> or <strong>Spam</strong>) and click the verification link from <strong>FuelPulse</strong>. This screen opens automatically once clicked!
           </p>
           <div className="pt-1">
             <button
               type="button"
               onClick={() => openEmailInbox(email)}
-              className="px-4 py-2 rounded-xl bg-coastal-blue/25 hover:bg-coastal-blue/35 border border-coastal-blue/50 text-coastal-cream text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="btn-secondary text-xs py-2 px-4 inline-flex items-center gap-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Open Email Inbox</span>
@@ -186,7 +186,7 @@ const VerifyCodeForm = ({
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+          <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/35 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>
@@ -208,11 +208,11 @@ const VerifyCodeForm = ({
           )}
         </button>
 
-        <div className="flex items-center justify-between text-xs pt-2 border-t border-storm-700">
+        <div className="flex items-center justify-between text-xs pt-2 border-t border-[#E6DFCF] dark:border-[#3A3650]">
           <button
             type="button"
             onClick={onBack}
-            className="text-coastal-sky hover:text-coastal-cream flex items-center gap-1.5"
+            className="text-[#486B8A] dark:text-coastal-sky hover:underline flex items-center gap-1.5"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Change Email</span>
@@ -224,8 +224,8 @@ const VerifyCodeForm = ({
             disabled={countdown > 0}
             className={`flex items-center gap-1.5 font-semibold ${
               countdown > 0
-                ? 'text-slate-500 cursor-not-allowed'
-                : 'text-coastal-peach hover:underline'
+                ? 'text-slate-400 cursor-not-allowed'
+                : 'text-[#A84D30] dark:text-coastal-peach hover:underline'
             }`}
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -240,30 +240,30 @@ const VerifyCodeForm = ({
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <div className="w-14 h-14 rounded-2xl bg-coastal-blue/15 border border-coastal-blue/35 text-coastal-sky flex items-center justify-center mx-auto mb-3">
+        <div className="w-14 h-14 rounded-2xl bg-coastal-sky/30 dark:bg-coastal-blue/15 border border-coastal-sky dark:border-coastal-blue/35 text-coastal-blue dark:text-coastal-sky flex items-center justify-center mx-auto mb-3 icon-3d">
           <Mail className="w-7 h-7" />
         </div>
-        <h3 className="text-lg font-bold text-coastal-cream">Verify Your Email</h3>
-        <p className="text-xs text-coastal-sky mt-1 leading-relaxed">
+        <h3 className="text-lg font-bold text-[#1E293B] dark:text-coastal-cream">Verify Your Email</h3>
+        <p className="text-xs text-[#486B8A] dark:text-coastal-sky mt-1 leading-relaxed">
           We sent a 6-digit verification code to:
-          <span className="block font-semibold text-coastal-cream text-sm mt-0.5">{email}</span>
+          <span className="block font-semibold text-[#1E293B] dark:text-coastal-cream text-sm mt-0.5">{email}</span>
         </p>
       </div>
 
       {emailStatus?.needsActivation ? (
-        <div className="p-3.5 rounded-2xl bg-coastal-peach/15 border border-coastal-peach/40 text-center space-y-2">
-          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-coastal-peach">
+        <div className="p-3.5 rounded-2xl bg-coastal-peach/25 border border-coastal-peach text-center space-y-2">
+          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#7A321A] dark:text-coastal-peach">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>1-Time Email Relay Activation Needed</span>
           </div>
-          <p className="text-[11px] text-coastal-cream/90 leading-snug">
+          <p className="text-[11px] text-[#1E293B]/85 dark:text-coastal-cream/90 leading-snug">
             Check Gmail Inbox or Spam for <strong>FormSubmit</strong> activation, or tap <strong>Show Verification Code</strong> below.
           </p>
           <div className="pt-1">
             <button
               type="button"
               onClick={() => openEmailInbox(email)}
-              className="px-3.5 py-1.5 rounded-xl bg-coastal-peach/20 hover:bg-coastal-peach/30 border border-coastal-peach/40 text-coastal-cream text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="btn-secondary text-xs py-1.5 px-3 inline-flex items-center gap-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Open Email Inbox</span>
@@ -271,16 +271,16 @@ const VerifyCodeForm = ({
           </div>
         </div>
       ) : (
-        <div className="p-3.5 rounded-2xl bg-coastal-blue/10 border border-coastal-blue/30 text-center space-y-2">
-          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-coastal-sky">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+        <div className="p-3.5 rounded-2xl bg-coastal-sky/20 dark:bg-coastal-blue/10 border border-coastal-sky dark:border-coastal-blue/30 text-center space-y-2">
+          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#225073] dark:text-coastal-sky">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
             <span>Code dispatched to your email!</span>
           </div>
           <div className="pt-1">
             <button
               type="button"
               onClick={() => openEmailInbox(email)}
-              className="px-3.5 py-1.5 rounded-xl bg-coastal-blue/25 hover:bg-coastal-blue/35 border border-coastal-blue/40 text-coastal-cream text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="btn-secondary text-xs py-1.5 px-3 inline-flex items-center gap-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Open Email Inbox</span>
@@ -290,7 +290,7 @@ const VerifyCodeForm = ({
       )}
 
       {error && (
-        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/35 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -310,7 +310,7 @@ const VerifyCodeForm = ({
                 value={digit}
                 onChange={(e) => handleChange(idx, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(idx, e)}
-                className="w-11 h-12 sm:w-12 sm:h-14 text-center text-xl font-bold bg-storm-950 border border-storm-700 rounded-xl text-coastal-cream focus:outline-none focus:border-coastal-blue focus:ring-1 focus:ring-coastal-blue font-mono"
+                className="w-11 h-12 sm:w-12 sm:h-14 text-center text-xl font-bold bg-[#FAF7EE] dark:bg-[#1A1726] border border-[#D7CEBA] dark:border-[#3A3650] rounded-xl text-[#1E293B] dark:text-coastal-cream focus:outline-none focus:border-coastal-blue focus:ring-1 focus:ring-coastal-blue font-mono"
               />
             ))}
           </div>
@@ -332,11 +332,11 @@ const VerifyCodeForm = ({
         </button>
       </form>
 
-      <div className="flex items-center justify-between text-xs pt-2 border-t border-storm-700">
+      <div className="flex items-center justify-between text-xs pt-2 border-t border-[#E6DFCF] dark:border-[#3A3650]">
         <button
           type="button"
           onClick={onBack}
-          className="text-coastal-sky hover:text-coastal-cream flex items-center gap-1.5"
+          className="text-[#486B8A] dark:text-coastal-sky hover:underline flex items-center gap-1.5"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Change Email</span>
@@ -348,8 +348,8 @@ const VerifyCodeForm = ({
           disabled={countdown > 0}
           className={`flex items-center gap-1.5 font-semibold ${
             countdown > 0
-              ? 'text-slate-500 cursor-not-allowed'
-              : 'text-coastal-peach hover:underline'
+              ? 'text-slate-400 cursor-not-allowed'
+              : 'text-[#A84D30] dark:text-coastal-peach hover:underline'
           }`}
         >
           <RefreshCw className="w-3.5 h-3.5" />
@@ -362,14 +362,14 @@ const VerifyCodeForm = ({
           <button
             type="button"
             onClick={() => setShowOfflineHelp(true)}
-            className="text-xs text-coastal-sky hover:text-coastal-cream underline transition-colors font-medium"
+            className="text-xs text-[#486B8A] dark:text-coastal-sky underline transition-colors font-medium"
           >
             Didn&apos;t receive the email? Show Verification Code
           </button>
         ) : (
-          <div className="p-2.5 rounded-xl bg-storm-950 border border-storm-700 text-xs text-coastal-cream flex items-center justify-between gap-2">
+          <div className="p-2.5 rounded-xl bg-[#FAF7EE] dark:bg-[#1A1726] border border-[#D7CEBA] dark:border-[#3A3650] text-xs text-[#1E293B] dark:text-coastal-cream flex items-center justify-between gap-2">
             <span>Verification Code:</span>
-            <span className="font-mono font-bold text-coastal-peach bg-storm-900 px-2.5 py-0.5 rounded border border-storm-700 tracking-wider">
+            <span className="font-mono font-bold text-[#8A3B22] dark:text-coastal-peach bg-coastal-peach/25 px-2.5 py-0.5 rounded border border-coastal-peach tracking-wider">
               {expectedCode}
             </span>
           </div>

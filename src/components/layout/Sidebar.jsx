@@ -36,20 +36,22 @@ const Sidebar = ({ mobile, onClose }) => {
   }
 
   return (
-    <div className="w-64 h-full bg-[#FAF8F1] dark:bg-storm-900 border-r border-coastal-sky/70 dark:border-storm-700/80 flex flex-col">
+    <div className="w-64 h-full bg-[#FAF7EE] dark:bg-[#221F30] border-r border-[#DFD7C4] dark:border-[#3A3650] flex flex-col">
       {/* Logo */}
-      <div className="flex items-center justify-between p-4 border-b border-coastal-sky/50 dark:border-storm-700/80">
+      <div className="flex items-center justify-between p-4 border-b border-[#E5DEC9] dark:border-[#3A3650]">
         <div className="flex items-center gap-3">
-          <img src={logoIcon} alt="FuelPulse" className="w-10 h-10 object-contain" />
+          <div className="w-10 h-10 rounded-xl bg-[#FFFDF8] dark:bg-[#272436] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B] flex items-center justify-center p-1">
+            <img src={logoIcon} alt="FuelPulse" className="w-8 h-8 object-contain" />
+          </div>
           <div>
-            <div className="text-[#162636] dark:text-coastal-cream font-black text-base tracking-tight">FuelPulse</div>
-            <div className="text-coastal-blue dark:text-coastal-peach text-[11px] font-semibold">Smart Fuel. Smarter Journeys.</div>
+            <div className="text-[#1E293B] dark:text-coastal-cream font-black text-base tracking-tight">FuelPulse</div>
+            <div className="text-[#486B8A] dark:text-coastal-peach text-[11px] font-semibold">Smart Fuel. Smarter Journeys.</div>
           </div>
         </div>
         {mobile && (
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-storm-600 dark:text-coastal-sky hover:bg-coastal-sky/20 dark:hover:bg-storm-800 transition-colors"
+            className="p-1.5 rounded-lg text-[#486B8A] dark:text-coastal-sky hover:bg-coastal-peach/20 dark:hover:bg-[#2E2A3E] transition-colors"
             aria-label="Close sidebar"
           >
             <X className="w-4 h-4" />
@@ -59,10 +61,10 @@ const Sidebar = ({ mobile, onClose }) => {
 
       {/* Active Vehicle */}
       {selectedVehicle && (
-        <div className="mx-3 mt-3 p-3 bg-white dark:bg-storm-800 rounded-xl border border-coastal-sky dark:border-coastal-blue/40 shadow-sm">
-          <div className="text-[10px] text-coastal-blue dark:text-coastal-peach uppercase font-bold tracking-wider mb-0.5">Active Vehicle</div>
-          <div className="text-[#162636] dark:text-coastal-cream font-bold text-sm truncate">{selectedVehicle.name}</div>
-          <div className="text-storm-600 dark:text-coastal-sky text-xs font-mono font-bold uppercase">{selectedVehicle.regNumber?.toUpperCase()}</div>
+        <div className="mx-3 mt-3 p-3 bg-[#FFFDF8] dark:bg-[#272436] rounded-xl border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B]">
+          <div className="text-[10px] text-[#E07F5B] dark:text-coastal-peach uppercase font-bold tracking-wider mb-0.5">Active Vehicle</div>
+          <div className="text-[#1E293B] dark:text-coastal-cream font-bold text-sm truncate">{selectedVehicle.name}</div>
+          <div className="text-[#486B8A] dark:text-coastal-sky text-xs font-mono font-bold uppercase">{selectedVehicle.regNumber?.toUpperCase()}</div>
         </div>
       )}
 
@@ -75,10 +77,10 @@ const Sidebar = ({ mobile, onClose }) => {
             end={path === '/'}
             onClick={mobile ? onClose : undefined}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-xl mb-0.5 text-sm font-medium transition-colors duration-150 ${
+              `flex items-center gap-3 px-3 py-2.5 rounded-xl mb-1 text-sm font-medium transition-all duration-150 ${
                 isActive
-                  ? 'bg-coastal-blue/15 text-[#225073] dark:text-coastal-cream border border-coastal-blue/40 font-bold shadow-sm'
-                  : 'text-storm-600 dark:text-coastal-sky/80 hover:text-[#162636] dark:hover:text-coastal-cream hover:bg-coastal-sky/20 dark:hover:bg-storm-800'
+                  ? 'bg-[#FFFDF8] dark:bg-[#2E2A3E] text-[#1E293B] dark:text-coastal-cream border border-[#A6C8E2] dark:border-coastal-blue/50 font-bold shadow-[0_3px_0_#C9DCEB] dark:shadow-[0_3px_0_#12101B]'
+                  : 'text-[#486B8A] dark:text-coastal-sky/80 hover:text-[#1E293B] dark:hover:text-coastal-cream hover:bg-[#F4BAA3]/20 dark:hover:bg-[#2E2A3E]/70'
               }`
             }
           >
@@ -89,21 +91,21 @@ const Sidebar = ({ mobile, onClose }) => {
       </nav>
 
       {/* User info + logout */}
-      <div className="p-3 border-t border-coastal-sky/50 dark:border-storm-700/80">
+      <div className="p-3 border-t border-[#E5DEC9] dark:border-[#3A3650]">
         <div className="flex items-center gap-3 p-2 rounded-xl mb-1">
-          <div className="w-8 h-8 rounded-full bg-coastal-blue flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+          <div className="w-8 h-8 rounded-full bg-coastal-blue shadow-[0_2px_0_#3B6F94] flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
             {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-[#162636] dark:text-coastal-cream text-sm font-bold truncate">
+            <div className="text-[#1E293B] dark:text-coastal-cream text-sm font-bold truncate">
               {user?.displayName || 'User'}
             </div>
-            <div className="text-storm-600 dark:text-coastal-sky/70 text-xs truncate">{user?.email}</div>
+            <div className="text-[#486B8A] dark:text-coastal-sky/70 text-xs truncate">{user?.email}</div>
           </div>
         </div>
         <button
           onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-fuel-500 hover:bg-fuel-500/10 transition-colors"
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-fuel-600 dark:text-fuel-400 hover:bg-fuel-500/10 transition-colors"
         >
           <LogOut className="w-4 h-4" />
           <span>Sign Out</span>

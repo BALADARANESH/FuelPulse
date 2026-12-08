@@ -150,8 +150,8 @@ const TripHistory = () => {
           </select>
         </div>
 
-        <span className="text-xs text-slate-400">
-          Total Trips: <strong className="text-white">{displayedTrips.length}</strong>
+        <span className="text-xs text-[#486B8A] dark:text-coastal-sky">
+          Total Trips: <strong className="text-[#1E293B] dark:text-coastal-cream">{displayedTrips.length}</strong>
         </span>
       </div>
 

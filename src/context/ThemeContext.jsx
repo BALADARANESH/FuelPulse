@@ -10,7 +10,7 @@ export const useTheme = () => {
 
 export const ThemeProvider = ({ children }) => {
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('fuelpulse_theme') || 'dark'
+    return localStorage.getItem('fuelpulse_theme_v2') || 'light'
   })
 
   useEffect(() => {
@@ -22,10 +22,10 @@ export const ThemeProvider = ({ children }) => {
       root.classList.remove('dark')
       root.classList.add('light')
     }
-    localStorage.setItem('fuelpulse_theme', theme)
+    localStorage.setItem('fuelpulse_theme_v2', theme)
   }, [theme])
 
-  const toggleTheme = () => setTheme(t => t === 'dark' ? 'light' : 'dark')
+  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, isDark: theme === 'dark' }}>

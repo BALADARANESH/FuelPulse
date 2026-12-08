@@ -258,44 +258,44 @@ const MileageAnalytics = () => {
       </div>
 
       {/* Mileage Engine Summary Card */}
-      <div className="p-4 rounded-2xl bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 border border-electric-500/30 shadow-xl">
+      <div className="card">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
           <div>
-            <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">
+            <span className="text-[11px] uppercase tracking-wider font-bold text-[#486B8A] dark:text-coastal-sky block mb-1">
               Overall Average Mileage
             </span>
-            <span className="text-xl lg:text-2xl font-black text-amber-400">
+            <span className="text-xl lg:text-2xl font-black text-[#A84D30] dark:text-coastal-peach">
               {formatMileage(metrics.overallAverage, targetVehicle?.fuelType)}
             </span>
           </div>
           <div>
-            <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">
+            <span className="text-[11px] uppercase tracking-wider font-bold text-[#486B8A] dark:text-coastal-sky block mb-1">
               Latest Recorded Mileage
             </span>
-            <span className="text-xl lg:text-2xl font-black text-electric-400">
+            <span className="text-xl lg:text-2xl font-black text-coastal-blue dark:text-coastal-sky">
               {formatMileage(metrics.latestMileage, targetVehicle?.fuelType)}
             </span>
           </div>
           <div>
-            <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">
+            <span className="text-[11px] uppercase tracking-wider font-bold text-[#486B8A] dark:text-coastal-sky block mb-1">
               Best Measured Mileage
             </span>
-            <span className="text-xl lg:text-2xl font-black text-emerald-400">
+            <span className="text-xl lg:text-2xl font-black text-emerald-600 dark:text-emerald-400">
               {formatMileage(metrics.bestMileage, targetVehicle?.fuelType)}
             </span>
           </div>
           <div>
-            <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">
+            <span className="text-[11px] uppercase tracking-wider font-bold text-[#486B8A] dark:text-coastal-sky block mb-1">
               Average Cost Per KM
             </span>
-            <span className="text-xl lg:text-2xl font-black text-white">
+            <span className="text-xl lg:text-2xl font-black text-[#1E293B] dark:text-coastal-cream">
               {metrics.costPerKm ? `${formatCurrency(metrics.costPerKm)}/km` : '—'}
             </span>
           </div>
         </div>
 
         {metrics.reason && (
-          <p className="text-xs text-amber-500 dark:text-amber-300 text-center mt-3 pt-3 border-t border-storm-200 dark:border-storm-700">
+          <p className="text-xs text-[#8A3B22] dark:text-coastal-peach text-center mt-3 pt-3 border-t border-[#E6DFCF] dark:border-[#3A3650]">
             ℹ️ {metrics.reason}
           </p>
         )}
@@ -306,8 +306,8 @@ const MileageAnalytics = () => {
         {/* Chart 1: Monthly Fuel Expenditure (Bar) */}
         <div className="card">
           <div className="flex items-center gap-2 mb-3">
-            <DollarSign className="w-4 h-4 text-electric-400" />
-            <h3 className="text-sm font-bold text-white">1. Fuel Expenditure ({viewInterval})</h3>
+            <DollarSign className="w-4 h-4 text-coastal-blue" />
+            <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">1. Fuel Expenditure ({viewInterval})</h3>
           </div>
           <MonthlyExpenseChart data={chartDatasets.timeSeries} />
         </div>
@@ -315,8 +315,8 @@ const MileageAnalytics = () => {
         {/* Chart 2: Monthly Distance Travelled (Line) */}
         <div className="card">
           <div className="flex items-center gap-2 mb-3">
-            <Route className="w-4 h-4 text-emerald-400" />
-            <h3 className="text-sm font-bold text-white">2. Distance Travelled ({viewInterval})</h3>
+            <Route className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">2. Distance Travelled ({viewInterval})</h3>
           </div>
           <MonthlyDistanceChart data={chartDatasets.timeSeries} />
         </div>
@@ -324,8 +324,8 @@ const MileageAnalytics = () => {
         {/* Chart 3: Monthly Mileage Performance (Line) */}
         <div className="card">
           <div className="flex items-center gap-2 mb-3">
-            <Zap className="w-4 h-4 text-amber-400" />
-            <h3 className="text-sm font-bold text-white">3. Mileage Performance (Full-to-Full)</h3>
+            <Zap className="w-4 h-4 text-[#E07F5B] dark:text-coastal-peach" />
+            <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">3. Mileage Performance (Full-to-Full)</h3>
           </div>
           <MonthlyMileageChart
             data={metrics.monthlyTrends}
@@ -336,8 +336,8 @@ const MileageAnalytics = () => {
         {/* Chart 4: Fuel Quantity Purchased per Month (Bar) */}
         <div className="card">
           <div className="flex items-center gap-2 mb-3">
-            <Fuel className="w-4 h-4 text-purple-400" />
-            <h3 className="text-sm font-bold text-white">4. Fuel Quantity Purchased ({viewInterval})</h3>
+            <Fuel className="w-4 h-4 text-coastal-blue" />
+            <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">4. Fuel Quantity Purchased ({viewInterval})</h3>
           </div>
           <MonthlyQuantityChart data={chartDatasets.timeSeries} />
         </div>
@@ -345,8 +345,8 @@ const MileageAnalytics = () => {
         {/* Chart 5: Fuel Expense Distribution by Vehicle (Pie) */}
         <div className="card">
           <div className="flex items-center gap-2 mb-3">
-            <PieIcon className="w-4 h-4 text-electric-400" />
-            <h3 className="text-sm font-bold text-white">5. Expense Distribution by Vehicle</h3>
+            <PieIcon className="w-4 h-4 text-coastal-blue" />
+            <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">5. Expense Distribution by Vehicle</h3>
           </div>
           <VehicleExpensePieChart data={chartDatasets.vehiclePieData} />
         </div>
@@ -354,8 +354,8 @@ const MileageAnalytics = () => {
         {/* Chart 6: Fuel Station Usage (Pie) */}
         <div className="card">
           <div className="flex items-center gap-2 mb-3">
-            <PieIcon className="w-4 h-4 text-amber-400" />
-            <h3 className="text-sm font-bold text-white">6. Fuel Station Usage Distribution</h3>
+            <PieIcon className="w-4 h-4 text-[#E07F5B] dark:text-coastal-peach" />
+            <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">6. Fuel Station Usage Distribution</h3>
           </div>
           <StationUsagePieChart data={chartDatasets.stationPieData} />
         </div>
@@ -363,8 +363,8 @@ const MileageAnalytics = () => {
         {/* Chart 7: Cost Per Kilometre Comparison (Bar) */}
         <div className="card">
           <div className="flex items-center gap-2 mb-3">
-            <TrendingUp className="w-4 h-4 text-pink-400" />
-            <h3 className="text-sm font-bold text-white">7. Cost Per Kilometre Comparison</h3>
+            <TrendingUp className="w-4 h-4 text-[#E07F5B] dark:text-coastal-peach" />
+            <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">7. Cost Per Kilometre Comparison</h3>
           </div>
           <CostPerKmChart data={chartDatasets.costPerKmSeries} />
         </div>
@@ -372,8 +372,8 @@ const MileageAnalytics = () => {
         {/* Chart 8: Yearly Fuel Expenditure Comparison (Bar) */}
         <div className="card">
           <div className="flex items-center gap-2 mb-3">
-            <BarChart3 className="w-4 h-4 text-cyan-400" />
-            <h3 className="text-sm font-bold text-white">8. Yearly Fuel Expenditure Comparison</h3>
+            <BarChart3 className="w-4 h-4 text-coastal-blue" />
+            <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">8. Yearly Fuel Expenditure Comparison</h3>
           </div>
           <YearlyExpenseChart data={chartDatasets.yearlySeries} />
         </div>

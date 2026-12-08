@@ -27,12 +27,12 @@ const ForgotPassword = ({ onBackToLogin }) => {
   if (sent) {
     return (
       <div className="space-y-4 text-center">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
+        <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
           <CheckCircle className="w-6 h-6" />
         </div>
-        <h3 className="text-base font-bold text-white">Reset Email Sent</h3>
-        <p className="text-xs text-slate-300 leading-relaxed">
-          We have sent password reset instructions to <span className="text-white font-medium">{email}</span>. Please check your inbox and spam folder.
+        <h3 className="text-base font-bold text-[#1E293B] dark:text-coastal-cream">Reset Email Sent</h3>
+        <p className="text-xs text-[#486B8A] dark:text-coastal-sky leading-relaxed">
+          We have sent password reset instructions to <span className="text-[#1E293B] dark:text-coastal-cream font-medium">{email}</span>. Please check your inbox and spam folder.
         </p>
         <button
           type="button"
@@ -49,20 +49,20 @@ const ForgotPassword = ({ onBackToLogin }) => {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && (
-        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
+        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/35 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      <p className="text-xs text-slate-400 leading-relaxed">
+      <p className="text-xs text-[#486B8A] dark:text-coastal-sky leading-relaxed">
         Enter your registered email address and we'll send you a link to reset your FuelPulse account password.
       </p>
 
       <div>
         <label className="label">Email Address</label>
         <div className="relative">
-          <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Mail className="w-4 h-4 text-[#486B8A] dark:text-coastal-sky absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="email"
             required
@@ -93,7 +93,7 @@ const ForgotPassword = ({ onBackToLogin }) => {
         <button
           type="button"
           onClick={onBackToLogin}
-          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"
+          className="inline-flex items-center gap-1.5 text-xs text-[#486B8A] dark:text-coastal-sky hover:underline"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Sign In</span>

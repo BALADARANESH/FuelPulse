@@ -39,7 +39,7 @@ const LoginForm = ({ onSwitchToRegister, onSwitchToForgotPassword }) => {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && (
-        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
+        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/35 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -48,7 +48,7 @@ const LoginForm = ({ onSwitchToRegister, onSwitchToForgotPassword }) => {
       <div>
         <label className="label">Email Address</label>
         <div className="relative">
-          <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Mail className="w-4 h-4 text-[#486B8A] dark:text-coastal-sky absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="email"
             required
@@ -66,13 +66,13 @@ const LoginForm = ({ onSwitchToRegister, onSwitchToForgotPassword }) => {
           <button
             type="button"
             onClick={onSwitchToForgotPassword}
-            className="text-xs text-electric-400 hover:underline"
+            className="text-xs text-coastal-blue dark:text-coastal-sky hover:underline font-medium"
           >
             Forgot password?
           </button>
         </div>
         <div className="relative">
-          <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Lock className="w-4 h-4 text-[#486B8A] dark:text-coastal-sky absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="password"
             required
@@ -100,12 +100,12 @@ const LoginForm = ({ onSwitchToRegister, onSwitchToForgotPassword }) => {
       </button>
 
       <div className="text-center pt-2">
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-[#486B8A] dark:text-coastal-sky">
           Don't have an account?{' '}
           <button
             type="button"
             onClick={onSwitchToRegister}
-            className="text-electric-400 hover:underline font-semibold"
+            className="text-coastal-blue dark:text-coastal-peach hover:underline font-semibold"
           >
             Register now
           </button>

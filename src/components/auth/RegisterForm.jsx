@@ -53,7 +53,7 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && (
-        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
+        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/35 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -62,7 +62,7 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
       <div>
         <label className="label">Full Name</label>
         <div className="relative">
-          <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <User className="w-4 h-4 text-[#486B8A] dark:text-coastal-sky absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             required
@@ -77,7 +77,7 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
       <div>
         <label className="label">Email Address</label>
         <div className="relative">
-          <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Mail className="w-4 h-4 text-[#486B8A] dark:text-coastal-sky absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="email"
             required
@@ -92,7 +92,7 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
       <div>
         <label className="label">Password</label>
         <div className="relative">
-          <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Lock className="w-4 h-4 text-[#486B8A] dark:text-coastal-sky absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="password"
             required
@@ -107,7 +107,7 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
       <div>
         <label className="label">Confirm Password</label>
         <div className="relative">
-          <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Lock className="w-4 h-4 text-[#486B8A] dark:text-coastal-sky absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="password"
             required
@@ -125,22 +125,22 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
         className="btn-primary w-full mt-2"
       >
         {loading ? (
-          'Sending Verification Code...'
+          'Sending Verification...'
         ) : (
           <>
-            <span>Send Verification Code</span>
+            <span>Create Account &amp; Verify Email</span>
             <ArrowRight className="w-4 h-4" />
           </>
         )}
       </button>
 
       <div className="text-center pt-2">
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-[#486B8A] dark:text-coastal-sky">
           Already have an account?{' '}
           <button
             type="button"
             onClick={onSwitchToLogin}
-            className="text-electric-400 hover:underline font-semibold"
+            className="text-coastal-blue dark:text-coastal-peach hover:underline font-semibold"
           >
             Sign in
           </button>

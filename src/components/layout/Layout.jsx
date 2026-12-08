@@ -7,7 +7,7 @@ const Layout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   return (
-    <div className="flex h-screen bg-coastal-cream dark:bg-storm-950 text-[#162636] dark:text-coastal-cream overflow-hidden">
+    <div className="flex h-screen pastel-canvas text-[#1E293B] dark:text-coastal-cream overflow-hidden">
       {/* Desktop Sidebar */}
       <div className="hidden lg:flex lg:flex-shrink-0">
         <Sidebar />
@@ -17,7 +17,7 @@ const Layout = ({ children }) => {
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-black/45"
             onClick={() => setSidebarOpen(false)}
           />
           <div className="relative w-72 h-full">

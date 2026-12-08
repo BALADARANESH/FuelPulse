@@ -4,28 +4,31 @@
 
 @layer base {
   :root {
-    --bg-primary: #0F1A24;
-    --bg-surface: #152432;
-    --bg-card: #1B2E3F;
-    --border-color: #2A4359;
+    --bg-primary: #F4F0E2;
+    --bg-canvas: linear-gradient(135deg, #F4F0E2 0%, #F7DFD2 38%, #E7EEF2 72%, #E1E9D8 100%);
+    --bg-surface: #FAF7EE;
+    --bg-card: #FFFDF8;
+    --border-color: #D7CEBA;
+    --text-primary: #1E293B;
+    --text-secondary: #486B8A;
+    color-scheme: light;
+  }
+
+  html.dark {
+    --bg-primary: #1A1726;
+    --bg-canvas: linear-gradient(135deg, #1A1726 0%, #242034 52%, #1D2532 100%);
+    --bg-surface: #221F30;
+    --bg-card: #272436;
+    --border-color: #3A3650;
     --text-primary: #F4F0E2;
     --text-secondary: #A6C8E2;
     color-scheme: dark;
   }
 
-  html.light {
-    --bg-primary: #F4F0E2;
-    --bg-surface: #FAF8F1;
-    --bg-card: #FFFFFF;
-    --border-color: #A6C8E2;
-    --text-primary: #162636;
-    --text-secondary: #3D6483;
-    color-scheme: light;
-  }
-
   body {
     @apply antialiased min-h-screen;
-    background-color: var(--bg-primary);
+    background: var(--bg-canvas);
+    background-attachment: fixed;
     color: var(--text-primary);
   }
 
@@ -38,11 +41,11 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #2A4359;
+    background: #A6C8E2;
     border-radius: 3px;
   }
-  html.light ::-webkit-scrollbar-thumb {
-    background: #A6C8E2;
+  html.dark ::-webkit-scrollbar-thumb {
+    background: #3A3650;
   }
   ::-webkit-scrollbar-thumb:hover {
     background: #619DC6;
@@ -50,64 +53,127 @@
 }
 
 @layer components {
-  /* Fast GPU-friendly Cards (no expensive backdrop-blur on scroll containers) */
+  .pastel-canvas {
+    background: var(--bg-canvas);
+  }
+
+  /* Tactile 3D Clay-Elevated Cards (GPU-friendly, zero blur lag) */
   .card {
-    @apply rounded-2xl p-4 lg:p-5 transition-colors duration-150;
+    @apply rounded-2xl p-4 lg:p-5 transition-transform duration-150;
     background-color: var(--bg-card);
     border: 1px solid var(--border-color);
+    box-shadow:
+      0 5px 0 #DDD4C1,
+      0 14px 26px -10px rgba(72, 107, 138, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
   }
 
   html.dark .card {
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
-  }
-
-  html.light .card {
-    box-shadow: 0 2px 12px rgba(97, 157, 198, 0.14);
+    box-shadow:
+      0 5px 0 #12101B,
+      0 14px 26px -10px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
 
   .card-hover {
-    @apply hover:border-coastal-blue;
+    @apply hover:-translate-y-0.5 hover:border-coastal-blue;
   }
 
-  /* Buttons */
+  /* 3D Perspective Helper */
+  .scene-3d {
+    perspective: 1000px;
+  }
+
+  .card-3d-surface {
+    transform-style: preserve-3d;
+    transition: transform 0.18s ease-out;
+    will-change: transform;
+  }
+
+  /* 3D Beveled Icon Cube */
+  .icon-3d {
+    box-shadow:
+      0 4px 0 rgba(61, 100, 131, 0.2),
+      inset 0 2px 3px rgba(255, 255, 255, 0.65);
+  }
+  html.dark .icon-3d {
+    box-shadow:
+      0 4px 0 rgba(0, 0, 0, 0.35),
+      inset 0 1px 2px rgba(255, 255, 255, 0.15);
+  }
+
+  /* Tactile 3D Push Buttons */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-coastal-blue hover:bg-electric-600 text-white font-semibold text-sm rounded-xl transition-colors duration-150 shadow-sm active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-coastal-blue hover:bg-electric-600 text-white font-semibold text-sm rounded-xl transition-all duration-150 disabled:opacity-50 disabled:pointer-events-none;
+    box-shadow:
+      0 4px 0 #3B6F94,
+      0 8px 16px -4px rgba(97, 157, 198, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+  .btn-primary:active {
+    transform: translateY(2px);
+    box-shadow:
+      0 2px 0 #3B6F94,
+      0 4px 8px -2px rgba(97, 157, 198, 0.3);
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 font-medium text-sm rounded-xl border transition-colors duration-150 active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 font-medium text-sm rounded-xl border transition-all duration-150 disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  html.light .btn-secondary,
+  :root .btn-secondary {
+    @apply bg-[#FAF7EE] hover:bg-[#F4BAA3]/20 text-[#1E293B] border-[#D7CEBA];
+    box-shadow:
+      0 3px 0 #D5CDB9,
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+  .btn-secondary:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #D5CDB9;
   }
 
   html.dark .btn-secondary {
-    @apply bg-storm-700 hover:bg-storm-600 text-coastal-cream border-storm-600;
+    @apply bg-[#2E2A3E] hover:bg-[#3A3550] text-coastal-cream border-[#47415F];
+    box-shadow:
+      0 3px 0 #14121D,
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
-
-  html.light .btn-secondary {
-    @apply bg-[#FAF8F1] hover:bg-coastal-sky/20 text-[#162636] border-coastal-sky shadow-sm;
+  html.dark .btn-secondary:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #14121D;
   }
 
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-fuel-500 hover:bg-fuel-600 text-white font-medium text-sm rounded-xl transition-colors duration-150 shadow-sm active:scale-95 disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-fuel-500 hover:bg-fuel-600 text-white font-medium text-sm rounded-xl transition-all duration-150 disabled:opacity-50 disabled:pointer-events-none;
+    box-shadow:
+      0 4px 0 #9E3223,
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+  .btn-danger:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 #9E3223;
   }
 
   .btn-ghost {
     @apply inline-flex items-center justify-center gap-2 px-3 py-2 font-medium text-sm rounded-xl transition-colors duration-150 disabled:opacity-50;
+    @apply text-[#486B8A] hover:text-[#1E293B] hover:bg-coastal-peach/20;
   }
 
   html.dark .btn-ghost {
-    @apply text-coastal-sky hover:text-coastal-cream hover:bg-storm-700/60;
+    @apply text-coastal-sky hover:text-coastal-cream hover:bg-[#2E2A3E];
   }
 
-  html.light .btn-ghost {
-    @apply text-storm-600 hover:text-[#162636] hover:bg-coastal-sky/20;
-  }
-
-  /* Inputs */
+  /* 3D Recessed Inputs */
   .input-field {
     @apply w-full px-3.5 py-2.5 rounded-xl text-sm transition-colors duration-150 disabled:opacity-50;
     border: 1px solid var(--border-color);
     background-color: var(--bg-surface);
     color: var(--text-primary);
+    box-shadow: inset 0 2px 4px rgba(61, 100, 131, 0.08);
+  }
+  html.dark .input-field {
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.28);
   }
 
   .input-field:focus {
@@ -139,29 +205,46 @@
     color: var(--text-primary);
   }
 
-  /* Badges */
+  /* 3D Badges */
   .badge-green {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-700 border border-emerald-500/30;
   }
-  html.light .badge-green {
-    @apply bg-emerald-500/15 text-emerald-700 border-emerald-500/30;
+  html.dark .badge-green {
+    @apply text-emerald-400;
   }
 
   .badge-yellow {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-coastal-peach/20 text-coastal-peach border border-coastal-peach/40;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-coastal-peach/35 text-[#7B331C] border border-coastal-peach;
   }
-  html.light .badge-yellow {
-    @apply bg-coastal-peach/35 text-[#8A3B22] border-coastal-peach;
+  html.dark .badge-yellow {
+    @apply bg-coastal-peach/20 text-coastal-peach border-coastal-peach/40;
   }
 
   .badge-red {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-fuel-500/15 text-fuel-500 border border-fuel-500/30;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-fuel-500/15 text-fuel-600 border border-fuel-500/30;
+  }
+  html.dark .badge-red {
+    @apply text-fuel-400;
   }
 
   .badge-blue {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-coastal-sky/15 text-coastal-sky border border-coastal-sky/30;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-coastal-sky/30 text-[#225073] border border-coastal-sky;
   }
-  html.light .badge-blue {
-    @apply bg-coastal-sky/30 text-[#225073] border-coastal-sky;
+  html.dark .badge-blue {
+    @apply bg-coastal-sky/15 text-coastal-sky border-coastal-sky/30;
   }
+}
+
+@keyframes float3d {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+.animate-float-3d {
+  animation: float3d 4s ease-in-out infinite;
+  will-change: transform;
 }

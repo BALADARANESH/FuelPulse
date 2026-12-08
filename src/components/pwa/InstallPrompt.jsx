@@ -7,11 +7,13 @@ const InstallPrompt = () => {
   const { isInstallable, isInstalled, install } = usePWAInstall()
   const [dismissed, setDismissed] = useState(false)
 
-  if (isInstalled || dismissed) return null
+  const isIOS = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent)
+
+  if (isInstalled || dismissed || (!isInstallable && !isIOS)) return null
 
   return (
     <div className="fixed bottom-20 lg:bottom-6 right-4 left-4 lg:left-auto lg:right-6 lg:max-w-md z-50">
-      <div className="p-4 bg-[#FAF8F1] dark:bg-storm-900 border border-coastal-sky dark:border-coastal-blue/40 rounded-2xl shadow-xl flex items-center justify-between gap-3">
+      <div className="p-4 bg-[#FFFDF8] dark:bg-[#272436] border border-[#DFD7C4] dark:border-[#3A3650] rounded-2xl shadow-[0_5px_0_#DDD4C1,0_14px_26px_-10px_rgba(72,107,138,0.2)] dark:shadow-[0_5px_0_#12101B] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-coastal-blue/15 border border-coastal-blue/30 flex items-center justify-center flex-shrink-0">
             <img src={logoSvg} alt="FuelPulse" className="w-6 h-6" />

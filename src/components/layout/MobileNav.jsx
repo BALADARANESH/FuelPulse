@@ -10,7 +10,7 @@ const MOBILE_NAV = [
 ]
 
 const MobileNav = () => (
-  <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#FAF8F1] dark:bg-storm-900 border-t border-coastal-sky/70 dark:border-storm-700/80 safe-bottom shadow-lg">
+  <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#FAF7EE] dark:bg-[#221F30] border-t border-[#DFD7C4] dark:border-[#3A3650] safe-bottom shadow-lg">
     <div className="flex items-stretch">
       {MOBILE_NAV.map(({ path, icon: Icon, label }) => (
         <NavLink
@@ -20,7 +20,7 @@ const MobileNav = () => (
             `flex-1 flex flex-col items-center justify-center py-2.5 gap-1 text-xs font-semibold transition-colors ${
               isActive
                 ? 'text-coastal-blue dark:text-coastal-peach'
-                : 'text-storm-600 dark:text-coastal-sky/70 hover:text-[#162636] dark:hover:text-coastal-cream'
+                : 'text-[#486B8A] dark:text-coastal-sky/70 hover:text-[#1E293B] dark:hover:text-coastal-cream'
             }`
           }
         >

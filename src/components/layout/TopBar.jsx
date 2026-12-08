@@ -9,11 +9,11 @@ const TopBar = ({ onMenuClick }) => {
   const { vehicles, selectedVehicle, switchVehicle } = useVehicle()
 
   return (
-    <header className="bg-[#FAF8F1] dark:bg-storm-900 border-b border-coastal-sky/70 dark:border-storm-700/80 px-4 py-3 flex items-center gap-3 sticky top-0 z-20">
+    <header className="bg-[#FAF7EE] dark:bg-[#221F30] border-b border-[#DFD7C4] dark:border-[#3A3650] px-4 py-3 flex items-center gap-3 sticky top-0 z-20">
       {/* Mobile menu button */}
       <button
         onClick={onMenuClick}
-        className="lg:hidden p-2 rounded-lg text-storm-600 dark:text-coastal-sky hover:text-[#162636] dark:hover:text-coastal-cream hover:bg-coastal-sky/20 dark:hover:bg-storm-800 transition-colors"
+        className="lg:hidden p-2 rounded-lg text-[#486B8A] dark:text-coastal-sky hover:text-[#1E293B] dark:hover:text-coastal-cream hover:bg-coastal-peach/20 dark:hover:bg-[#2E2A3E] transition-colors"
         aria-label="Open menu"
       >
         <Menu className="w-5 h-5" />
@@ -22,7 +22,7 @@ const TopBar = ({ onMenuClick }) => {
       {/* Mobile logo */}
       <div className="lg:hidden flex items-center gap-2">
         <img src={logoIcon} alt="FuelPulse" className="w-8 h-8 object-contain" />
-        <span className="text-[#162636] dark:text-coastal-cream font-black text-sm tracking-tight">FuelPulse</span>
+        <span className="text-[#1E293B] dark:text-coastal-cream font-black text-sm tracking-tight">FuelPulse</span>
       </div>
 
       {/* Vehicle Selector */}
@@ -40,8 +40,8 @@ const TopBar = ({ onMenuClick }) => {
       <div className="flex items-center gap-2">
         <button
           onClick={toggleTheme}
-          className="p-2.5 rounded-xl border border-coastal-sky dark:border-storm-700 bg-white dark:bg-storm-800 text-storm-600 dark:text-coastal-peach hover:border-coastal-blue active:scale-95 transition-colors shadow-sm"
-          title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          className="p-2.5 rounded-xl border border-[#DFD7C4] dark:border-[#3A3650] bg-[#FFFDF8] dark:bg-[#272436] shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B] text-[#486B8A] dark:text-coastal-peach hover:border-coastal-blue active:translate-y-[1px] transition-all"
+          title={isDark ? 'Switch to Pastel Light Mode' : 'Switch to Twilight Dark Mode'}
           aria-label="Toggle theme"
         >
           {isDark ? (

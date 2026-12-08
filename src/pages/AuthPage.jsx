@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useTheme } from '../context/ThemeContext'
 import LoginForm from '../components/auth/LoginForm'
 import RegisterForm from '../components/auth/RegisterForm'
 import VerifyCodeForm from '../components/auth/VerifyCodeForm'
 import ForgotPassword from '../components/auth/ForgotPassword'
-import logoIcon from '../assets/logo-icon.svg'
-import { ShieldCheck, Zap, BarChart2, Bell, Cloud, CloudOff, ChevronDown, ChevronUp } from 'lucide-react'
+import { ThreeDCrest } from '../components/ui/ThreeDHeroBanner'
+import {
+  ShieldCheck, Zap, BarChart2, Bell, Cloud, CloudOff, ChevronDown, ChevronUp, Sun, Moon
+} from 'lucide-react'
 import toast from 'react-hot-toast'
 
 const AuthPage = () => {
@@ -22,6 +25,7 @@ const AuthPage = () => {
     cloudProject,
     connectCloudSync,
   } = useAuth()
+  const { isDark, toggleTheme } = useTheme()
 
   const [mode, setMode] = useState(() => (pendingRegistration ? 'verify' : 'login'))
   const [verifyState, setVerifyState] = useState(() => ({
@@ -108,26 +112,57 @@ const AuthPage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#0F1A24] text-[#F4F0E2] flex flex-col justify-center py-10 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center px-4">
-        <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-[#152432] border border-[#2A4359] shadow-lg mb-4">
-          <img src={logoIcon} alt="FuelPulse" className="w-14 h-14 object-contain" />
+    <div className="min-h-screen pastel-canvas text-[#1E293B] dark:text-coastal-cream flex flex-col justify-center py-10 sm:px-6 lg:px-8 relative overflow-hidden">
+      {/* Subtle 3D Floating Pastel Spheres (pure CSS radial lighting, zero GPU blur) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none hidden md:block absolute top-14 left-12 w-24 h-24 rounded-full animate-float-3d opacity-85 dark:opacity-35"
+        style={{
+          background: 'radial-gradient(circle at 30% 30%, #FFFDF8 0%, #F4BAA3 65%, #D9957B 100%)',
+          boxShadow: '0 18px 30px -10px rgba(217, 149, 123, 0.45)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none hidden md:block absolute bottom-16 right-14 w-28 h-28 rounded-full animate-float-3d opacity-85 dark:opacity-30"
+        style={{
+          animationDelay: '1.5s',
+          background: 'radial-gradient(circle at 30% 30%, #FFFDF8 0%, #A6C8E2 65%, #619DC6 100%)',
+          boxShadow: '0 18px 30px -10px rgba(97, 157, 198, 0.4)',
+        }}
+      />
+
+      {/* Top-right Theme Toggle */}
+      <div className="fixed top-4 right-4 z-20">
+        <button
+          onClick={toggleTheme}
+          className="p-2.5 rounded-xl border border-[#DFD7C4] dark:border-[#3A3650] bg-[#FFFDF8] dark:bg-[#272436] shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B] text-[#486B8A] dark:text-coastal-peach active:translate-y-[1px] transition-all"
+          title={isDark ? 'Switch to Pastel Light Mode' : 'Switch to Twilight Dark Mode'}
+          aria-label="Toggle theme"
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4 text-coastal-blue" />}
+        </button>
+      </div>
+
+      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center px-4 relative z-10">
+        <div className="mb-4 flex justify-center">
+          <ThreeDCrest />
         </div>
-        <h1 className="text-3xl font-black text-[#F4F0E2] tracking-tight">FuelPulse</h1>
-        <p className="text-sm text-[#A6C8E2] mt-1 font-semibold">Smart Fuel. Smarter Journeys.</p>
+        <h1 className="text-3xl font-black text-[#1E293B] dark:text-coastal-cream tracking-tight">FuelPulse</h1>
+        <p className="text-sm text-[#486B8A] dark:text-coastal-sky mt-1 font-semibold">Smart Fuel. Smarter Journeys.</p>
 
         {/* Cloud Sync Status Pill */}
         <div className="mt-3 flex justify-center">
           {isFirebaseConfigured ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#619DC6]/15 border border-[#619DC6]/40 text-[#A6C8E2] text-[11px] font-semibold">
-              <Cloud className="w-3.5 h-3.5 text-[#F4BAA3]" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFFDF8] dark:bg-[#272436] border border-[#A6C8E2] dark:border-coastal-blue/40 text-[#225073] dark:text-coastal-sky text-[11px] font-semibold shadow-[0_2px_0_#C9DCEB] dark:shadow-none">
+              <Cloud className="w-3.5 h-3.5 text-[#E07F5B] dark:text-coastal-peach" />
               <span>Cloud Sync Active ({cloudProject?.projectId})</span>
             </span>
           ) : (
             <button
               type="button"
               onClick={() => setShowCloudSetup((s) => !s)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4BAA3]/15 border border-[#F4BAA3]/40 text-[#F4BAA3] hover:bg-[#F4BAA3]/25 text-[11px] font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-coastal-peach/35 border border-coastal-peach text-[#7A321A] dark:text-coastal-peach hover:bg-coastal-peach/50 text-[11px] font-semibold transition-colors"
             >
               <CloudOff className="w-3.5 h-3.5" />
               <span>Local Device Mode · Connect Cloud Sync</span>
@@ -140,14 +175,14 @@ const AuthPage = () => {
         {!isFirebaseConfigured && showCloudSetup && (
           <form
             onSubmit={handleConnectCloud}
-            className="mt-3 p-3.5 rounded-2xl bg-[#152432] border border-[#2A4359] text-left space-y-2.5 shadow-lg"
+            className="mt-3 card text-left space-y-2.5"
           >
-            <div className="text-xs font-bold text-[#F4F0E2] flex items-center gap-1.5">
-              <Cloud className="w-4 h-4 text-[#619DC6]" />
+            <div className="text-xs font-bold text-[#1E293B] dark:text-coastal-cream flex items-center gap-1.5">
+              <Cloud className="w-4 h-4 text-coastal-blue" />
               <span>Connect Firebase Cloud Storage</span>
             </div>
-            <p className="text-[11px] text-[#A6C8E2] leading-relaxed">
-              Paste your Firebase Web App <code className="text-[#F4BAA3]">firebaseConfig</code> snippet or JSON below to sync vehicles &amp; fuel entries across all devices.
+            <p className="text-[11px] text-[#486B8A] dark:text-coastal-sky leading-relaxed">
+              Paste your Firebase Web App <code className="text-[#A84D30] dark:text-coastal-peach font-semibold">firebaseConfig</code> snippet or JSON below to sync across all devices.
             </p>
             <textarea
               rows={3}
@@ -155,13 +190,13 @@ const AuthPage = () => {
               value={cloudInput}
               onChange={(e) => setCloudInput(e.target.value)}
               placeholder={'{\n  apiKey: "AIza...",\n  authDomain: "...",\n  projectId: "..."\n}'}
-              className="w-full px-3 py-2 rounded-xl text-[11px] font-mono bg-[#0F1A24] border border-[#2A4359] text-[#F4F0E2] focus:outline-none focus:border-[#619DC6]"
+              className="input-field text-[11px] font-mono"
             />
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowCloudSetup(false)}
-                className="text-xs text-[#A6C8E2] hover:text-[#F4F0E2] px-2.5 py-1"
+                className="btn-ghost text-xs py-1 px-2.5"
               >
                 Cancel
               </button>
@@ -173,16 +208,16 @@ const AuthPage = () => {
         )}
       </div>
 
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md px-4">
-        <div className="rounded-2xl p-6 shadow-xl border border-[#2A4359] bg-[#152432]">
-          <div className="mb-6 border-b border-[#2A4359] pb-4">
-            <h2 className="text-xl font-bold text-[#F4F0E2]">
+      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md px-4 relative z-10">
+        <div className="card p-6">
+          <div className="mb-6 border-b border-[#E6DFCF] dark:border-[#3A3650] pb-4">
+            <h2 className="text-xl font-bold text-[#1E293B] dark:text-coastal-cream">
               {mode === 'login' && 'Sign in to FuelPulse'}
               {mode === 'register' && 'Create your account'}
               {mode === 'verify' && 'Email Verification'}
               {mode === 'forgot' && 'Reset Password'}
             </h2>
-            <p className="text-xs text-[#A6C8E2] mt-1">
+            <p className="text-xs text-[#486B8A] dark:text-coastal-sky mt-1">
               {mode === 'login' && 'Track vehicle mileage, expenses & maintenance'}
               {mode === 'register' && 'Start tracking your vehicles and fuel efficiency'}
               {mode === 'verify' && 'Verify your email inbox before opening FuelPulse'}
@@ -225,23 +260,23 @@ const AuthPage = () => {
           )}
         </div>
 
-        {/* Feature Highlights */}
+        {/* 3D Feature Highlights */}
         <div className="mt-6 grid grid-cols-2 gap-3 text-left">
-          <div className="p-3 rounded-xl bg-[#152432] border border-[#2A4359] flex items-center gap-2.5">
-            <Zap className="w-4 h-4 text-[#F4BAA3] flex-shrink-0" />
-            <span className="text-xs text-[#F4F0E2] font-medium">Full-to-Full Mileage</span>
+          <div className="p-3 rounded-xl bg-[#FFFDF8] dark:bg-[#272436] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B] flex items-center gap-2.5">
+            <Zap className="w-4 h-4 text-[#E07F5B] dark:text-coastal-peach flex-shrink-0" />
+            <span className="text-xs text-[#1E293B] dark:text-coastal-cream font-semibold">Full-to-Full Mileage</span>
           </div>
-          <div className="p-3 rounded-xl bg-[#152432] border border-[#2A4359] flex items-center gap-2.5">
-            <BarChart2 className="w-4 h-4 text-[#A6C8E2] flex-shrink-0" />
-            <span className="text-xs text-[#F4F0E2] font-medium">8 Analytics Charts</span>
+          <div className="p-3 rounded-xl bg-[#FFFDF8] dark:bg-[#272436] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B] flex items-center gap-2.5">
+            <BarChart2 className="w-4 h-4 text-coastal-blue dark:text-coastal-sky flex-shrink-0" />
+            <span className="text-xs text-[#1E293B] dark:text-coastal-cream font-semibold">8 Analytics Charts</span>
           </div>
-          <div className="p-3 rounded-xl bg-[#152432] border border-[#2A4359] flex items-center gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-[#619DC6] flex-shrink-0" />
-            <span className="text-xs text-[#F4F0E2] font-medium">Bank-Grade PDFs</span>
+          <div className="p-3 rounded-xl bg-[#FFFDF8] dark:bg-[#272436] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B] flex items-center gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-coastal-blue dark:text-coastal-sky flex-shrink-0" />
+            <span className="text-xs text-[#1E293B] dark:text-coastal-cream font-semibold">Bank-Grade PDFs</span>
           </div>
-          <div className="p-3 rounded-xl bg-[#152432] border border-[#2A4359] flex items-center gap-2.5">
-            <Bell className="w-4 h-4 text-[#F4BAA3] flex-shrink-0" />
-            <span className="text-xs text-[#F4F0E2] font-medium">Service Reminders</span>
+          <div className="p-3 rounded-xl bg-[#FFFDF8] dark:bg-[#272436] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B] flex items-center gap-2.5">
+            <Bell className="w-4 h-4 text-[#E07F5B] dark:text-coastal-peach flex-shrink-0" />
+            <span className="text-xs text-[#1E293B] dark:text-coastal-cream font-semibold">Service Reminders</span>
           </div>
         </div>
       </div>
