@@ -135,6 +135,105 @@ https://fuelpulse-smart-tracker.netlify.app
  * 3. Shows push notification & in-app toast
  * 4. Logs to local audit history
  */
+/**
+ * Shared email dispatcher helper:
+ * 1) Vercel /api/send-email (Brevo / Resend)
+ * 2) Optional client Webhook
+ * 3) FormSubmit AJAX with bounded 7s timeout so mobile never stalls
+ */
+const dispatchEmailPayload = async ({ to, subject, text, formSubmitFields = {}, webhookExtra = {} }) => {
+  let sentViaApi = false
+  let needsActivation = false
+  let apiMessage = ''
+  let provider = null
+
+  try {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const t = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null
+    const apiResp = await fetch('/api/send-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to, subject, text }),
+      signal: ctrl?.signal,
+    })
+    if (t) clearTimeout(t)
+    const apiData = await apiResp.json().catch(() => ({}))
+    if (apiResp.ok && apiData?.ok) {
+      sentViaApi = true
+      provider = apiData?.provider || 'api'
+    } else if (apiData?.error) {
+      apiMessage = apiData.error
+    } else if (apiData?.configured === false && apiData?.reason) {
+      apiMessage = apiData.reason
+    }
+  } catch {
+    // static / offline host — continue to fallback
+  }
+
+  if (!sentViaApi) {
+    try {
+      const webhookUrl =
+        import.meta.env?.VITE_SERVICE_ALERT_WEBHOOK_URL ||
+        import.meta.env?.VITE_EMAIL_WEBHOOK_URL
+      if (webhookUrl) {
+        const resp = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to, subject, text, ...webhookExtra }),
+        })
+        if (resp.ok) {
+          sentViaApi = true
+          provider = 'webhook'
+        }
+      }
+    } catch (apiErr) {
+      console.warn('Webhook dispatch skipped:', apiErr)
+    }
+  }
+
+  if (!sentViaApi) {
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+      const t = ctrl ? setTimeout(() => ctrl.abort(), 7000) : null
+      const formSubmitUrl = `https://formsubmit.co/ajax/${encodeURIComponent(to)}`
+      const resp = await fetch(formSubmitUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          _subject: subject,
+          _template: 'table',
+          _captcha: 'false',
+          ...formSubmitFields,
+        }),
+        signal: ctrl?.signal,
+      })
+      if (t) clearTimeout(t)
+      const data = await resp.json().catch(() => ({}))
+      const okFlag = data?.success === true || String(data?.success).toLowerCase() === 'true'
+      if (resp.ok && okFlag) {
+        sentViaApi = true
+        provider = 'formsubmit'
+      } else if (
+        String(data?.message || '').toLowerCase().includes('activat') ||
+        String(data?.success).toLowerCase() === 'false'
+      ) {
+        needsActivation = true
+        apiMessage = data?.message || 'FormSubmit requires clicking the 1-time Activate Form link in your inbox.'
+      }
+    } catch (fsErr) {
+      console.warn('FormSubmit dispatch timed out or skipped:', fsErr)
+      if (!apiMessage) {
+        apiMessage = 'Automated mail server is not configured or timed out.'
+      }
+    }
+  }
+
+  return { sentViaApi, needsActivation, apiMessage, provider }
+}
+
 export const sendServiceAlertEmail = async ({
   vehicle,
   currentOdometer,
@@ -178,81 +277,25 @@ export const sendServiceAlertEmail = async ({
     subject,
   }
 
-  // 1. Try sending via Vercel /api/send-email, custom Webhook, or FormSubmit AJAX
-  let sentViaApi = false
-  let needsActivation = false
+  const dispatchResult = await dispatchEmailPayload({
+    to: recipient,
+    subject,
+    text: bodyText,
+    formSubmitFields: {
+      Vehicle: `${vehicle.name} (${vehicle.regNumber?.toUpperCase() || ''})`,
+      Odometer: `${currentOdometer} km`,
+      NextService: `${nextServiceOdometer} km`,
+      Status: remainingKm < 0 ? `OVERDUE by ${Math.abs(remainingKm)} km` : `${remainingKm} km remaining`,
+      Details: bodyText,
+    },
+    webhookExtra: {
+      vehicleName: vehicle.name,
+      currentOdometer,
+      remainingKm,
+    },
+  })
 
-  try {
-    const apiResp = await fetch('/api/send-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: recipient, subject, text: bodyText }),
-    })
-    const apiData = await apiResp.json().catch(() => ({}))
-    if (apiResp.ok && apiData?.ok) {
-      sentViaApi = true
-    }
-  } catch {
-    // static / offline host — continue to fallback
-  }
-
-  if (!sentViaApi) {
-    try {
-      const webhookUrl = import.meta.env?.VITE_SERVICE_ALERT_WEBHOOK_URL
-      if (webhookUrl) {
-        const resp = await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            to: recipient,
-            subject,
-            text: bodyText,
-            vehicleName: vehicle.name,
-            currentOdometer,
-            remainingKm,
-          }),
-        })
-        if (resp.ok) sentViaApi = true
-      }
-    } catch (apiErr) {
-      console.warn('Webhook dispatch skipped:', apiErr)
-    }
-  }
-
-  if (!sentViaApi) {
-    try {
-      const formSubmitUrl = `https://formsubmit.co/ajax/${encodeURIComponent(recipient)}`
-      const resp = await fetch(formSubmitUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: JSON.stringify({
-          _subject: subject,
-          _template: 'table',
-          _captcha: 'false',
-          Vehicle: `${vehicle.name} (${vehicle.regNumber?.toUpperCase() || ''})`,
-          Odometer: `${currentOdometer} km`,
-          NextService: `${nextServiceOdometer} km`,
-          Status: remainingKm < 0 ? `OVERDUE by ${Math.abs(remainingKm)} km` : `${remainingKm} km remaining`,
-          Details: bodyText,
-        }),
-      })
-      const data = await resp.json().catch(() => ({}))
-      const okFlag = data?.success === true || String(data?.success).toLowerCase() === 'true'
-      if (resp.ok && okFlag) {
-        sentViaApi = true
-      } else if (
-        String(data?.message || '').toLowerCase().includes('activat') ||
-        String(data?.success).toLowerCase() === 'false'
-      ) {
-        needsActivation = true
-      }
-    } catch (fsErr) {
-      console.warn('FormSubmit alert dispatch skipped:', fsErr)
-    }
-  }
+  const { sentViaApi, needsActivation, apiMessage, provider } = dispatchResult
 
   // 2. Trigger native browser notification if enabled
   if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -271,21 +314,23 @@ export const sendServiceAlertEmail = async ({
   // 3. Record in audit history
   recordAlertSent(user?.uid || 'guest', alertRecord)
 
-  // 4. In-App Notification Toast
-  if (needsActivation) {
+  // 4. Honest In-App Notification Toast
+  if (sentViaApi) {
+    toast.success(`Service alert email delivered to ${recipient}!`)
+  } else if (needsActivation) {
     toast(
-      `Check Gmail (Inbox/Spam) for FormSubmit activation link to receive automated emails at ${recipient}, or tap Send via Gmail.`,
+      `Check Gmail (Inbox/Spam) for FormSubmit's "Activate Form" link for ${recipient}, or tap "Send via Gmail".`,
       { icon: '✉️', duration: 6000 }
     )
   } else if (remainingKm < 0) {
-    toast.error(
-      `🚨 Service Overdue Alert ${sentViaApi ? 'emailed' : 'logged'} for ${recipient} (${Math.abs(remainingKm)} km overdue).`,
-      { duration: 6000 }
-    )
-  } else {
     toast(
-      `⚠️ Service Due Alert ${sentViaApi ? 'emailed' : 'logged'} for ${recipient} (${remainingKm} km remaining).`,
-      { icon: '✉️', duration: 5000 }
+      `🚨 Service Overdue (${Math.abs(remainingKm)} km). Use "Send via Gmail" to email this alert directly.`,
+      { icon: '⚠️', duration: 6000 }
+    )
+  } else if (isManual) {
+    toast(
+      `Server mail isn't configured yet — tap "Send via Gmail" to send immediately.`,
+      { icon: '✉️', duration: 6000 }
     )
   }
 
@@ -296,6 +341,8 @@ export const sendServiceAlertEmail = async ({
     bodyText,
     sentViaApi,
     needsActivation,
+    apiMessage,
+    provider,
     alertRecord,
   }
 }
@@ -326,93 +373,27 @@ If you did not request this verification code, you can safely ignore this email.
 
 Safe riding & happy driving,
 FuelPulse Team
-https://fuelpulse-smart-tracker.netlify.app
+https://fuel-pulse-three.vercel.app
   `.trim()
 
-  let sentViaApi = false
-  let needsActivation = false
-  let apiMessage = ''
+  const { sentViaApi, needsActivation, apiMessage, provider } = await dispatchEmailPayload({
+    to: email,
+    subject,
+    text: bodyText,
+    formSubmitFields: {
+      'Verification Code': code,
+      'Expires In': '10 Minutes',
+      'Account Email': email,
+      'User Name': recipientName,
+      Instructions: `Enter code ${code} into FuelPulse to complete registration.`,
+    },
+    webhookExtra: {
+      code,
+      type: 'verification',
+    },
+  })
 
-  // 0. Try Vercel /api/send-email if RESEND_API_KEY is configured
-  try {
-    const apiResp = await fetch('/api/send-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: email, subject, text: bodyText }),
-    })
-    const apiData = await apiResp.json().catch(() => ({}))
-    if (apiResp.ok && apiData?.ok) {
-      sentViaApi = true
-    }
-  } catch {
-    // continue to FormSubmit fallback
-  }
-
-  // 1. Send via FormSubmit AJAX directly to the user's email inbox
-  if (!sentViaApi) {
-    try {
-      const formSubmitUrl = `https://formsubmit.co/ajax/${encodeURIComponent(email)}`
-      const resp = await fetch(formSubmitUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: JSON.stringify({
-          _subject: subject,
-          _template: 'table',
-          _captcha: 'false',
-          'Verification Code': code,
-          'Expires In': '10 Minutes',
-          'Account Email': email,
-          'User Name': recipientName,
-          'Instructions': `Enter code ${code} into FuelPulse to complete registration.`,
-        }),
-      })
-      const data = await resp.json().catch(() => ({}))
-      const okFlag = data?.success === true || String(data?.success).toLowerCase() === 'true'
-      if (resp.ok && okFlag) {
-        sentViaApi = true
-        console.log('Verification code email sent via FormSubmit to:', email)
-      } else if (
-        String(data?.message || '').toLowerCase().includes('activat') ||
-        String(data?.success).toLowerCase() === 'false'
-      ) {
-        needsActivation = true
-        apiMessage = data?.message || 'First-time FormSubmit activation email sent to your inbox.'
-        console.warn('FormSubmit requires 1-time activation:', apiMessage)
-      }
-    } catch (err) {
-      console.warn('FormSubmit dispatch failed:', err)
-    }
-  }
-
-  // 2. Try configured email webhook if available
-  if (!sentViaApi) {
-    try {
-      const webhookUrl =
-        import.meta.env?.VITE_SERVICE_ALERT_WEBHOOK_URL ||
-        import.meta.env?.VITE_EMAIL_WEBHOOK_URL
-      if (webhookUrl) {
-        const resp = await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            to: email,
-            subject,
-            text: bodyText,
-            code,
-            type: 'verification',
-          }),
-        })
-        if (resp.ok) sentViaApi = true
-      }
-    } catch (err) {
-      console.warn('Webhook dispatch skipped:', err)
-    }
-  }
-
-  // 3. Record audit history in local storage
+  // Record audit history in local storage
   try {
     const raw = localStorage.getItem('fuelpulse_sent_verification_emails')
     const history = raw ? JSON.parse(raw) : []
@@ -422,6 +403,7 @@ https://fuelpulse-smart-tracker.netlify.app
         code,
         sentAt: new Date().toISOString(),
         sentViaApi,
+        provider,
       },
       ...history,
     ].slice(0, 20)
@@ -435,6 +417,7 @@ https://fuelpulse-smart-tracker.netlify.app
     sentViaApi,
     needsActivation,
     apiMessage,
+    provider,
     email,
     code,
   }

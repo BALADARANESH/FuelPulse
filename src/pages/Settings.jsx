@@ -16,7 +16,7 @@ import {
 import { buildCloudShareUrl } from '../lib/firebase'
 import { restoreBulletPdfData } from '../lib/dataRecovery'
 import {
-  getServiceAlertSettings, saveServiceAlertSettings, sendServiceAlertEmail
+  getServiceAlertSettings, saveServiceAlertSettings, sendServiceAlertEmail, openGmailCompose
 } from '../lib/emailService'
 import toast from 'react-hot-toast'
 
@@ -340,8 +340,8 @@ const Settings = () => {
                     customRecipient: alertEmail || user.email,
                     isManual: true,
                   })
-                  if (res?.success) {
-                    toast.success(`Test alert email sent to ${res.recipient}!`)
+                  if (res && !res.sentViaApi) {
+                    openGmailCompose(res.recipient, res.subject, res.bodyText)
                   }
                 }}
                 className="btn-secondary text-xs py-2 px-4 flex items-center gap-1.5"

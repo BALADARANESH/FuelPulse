@@ -37,6 +37,7 @@ const EmailAlertModal = ({
   )
   const [sending, setSending] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [dispatchInfo, setDispatchInfo] = useState(null)
 
   const { subject, bodyText } = formatServiceAlertEmail({
     vehicle,
@@ -49,6 +50,7 @@ const EmailAlertModal = ({
 
   const handleSend = async () => {
     setSending(true)
+    setDispatchInfo(null)
     try {
       const res = await sendServiceAlertEmail({
         vehicle,
@@ -61,9 +63,15 @@ const EmailAlertModal = ({
         isManual: true,
       })
       if (res?.sentViaApi) {
-        toast.success(`Service alert email delivered to ${recipient}!`)
+        onClose()
+      } else {
+        setDispatchInfo({
+          needsActivation: Boolean(res?.needsActivation),
+          message:
+            res?.apiMessage ||
+            'Automated server mail is not configured yet. Click "Send via Gmail" below to send right away.',
+        })
       }
-      onClose()
     } catch (err) {
       console.error(err)
       toast.error('Failed to dispatch alert.')
@@ -167,6 +175,17 @@ const EmailAlertModal = ({
             <div>{bodyText}</div>
           </div>
         </div>
+
+        {dispatchInfo && (
+          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+            <p className="font-semibold">
+              {dispatchInfo.needsActivation
+                ? '1-Time Activation Required for FormSubmit'
+                : 'Automated Background Mail Needs Key'}
+            </p>
+            <p>{dispatchInfo.message}</p>
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 border-t border-storm-200 dark:border-storm-700/80">

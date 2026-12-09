@@ -7,7 +7,7 @@ import {
 } from '../lib/firestore'
 import { exportServiceRecordsToCSV } from '../lib/csvExport'
 import {
-  getEmailAlertHistory, sendServiceAlertEmail, getServiceAlertSettings, saveServiceAlertSettings
+  getEmailAlertHistory, sendServiceAlertEmail, getServiceAlertSettings, saveServiceAlertSettings, openGmailCompose
 } from '../lib/emailService'
 import ServiceReminder from '../components/service/ServiceReminder'
 import ServiceCard from '../components/service/ServiceCard'
@@ -235,8 +235,8 @@ const ServiceMaintenance = () => {
                   user,
                   isManual: true,
                 })
-                if (res?.success) {
-                  toast.success(`Test service alert email prepared & sent to ${res.recipient}!`)
+                if (res && !res.sentViaApi) {
+                  openGmailCompose(res.recipient, res.subject, res.bodyText)
                 }
               }}
               className="btn-secondary text-xs flex items-center gap-1.5 self-start sm:self-auto"
