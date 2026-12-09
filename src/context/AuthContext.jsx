@@ -24,6 +24,7 @@ import {
 } from '../lib/firestore'
 import { sendVerificationCodeEmail, saveMailWebhookUrl } from '../lib/emailService'
 import { autoRestoreOwnerDataIfNeeded } from '../lib/dataRecovery'
+import { validateStrongPassword } from '../lib/validation'
 
 const AuthContext = createContext(null)
 
@@ -253,6 +254,10 @@ export const AuthProvider = ({ children }) => {
   // - In Cloud Mode: creates Firebase Auth user and sends REAL Google Firebase Verification Email!
   // - In Local Mode: generates 6-digit OTP code.
   const initiateRegistration = async (email, password, displayName) => {
+    const pwCheck = validateStrongPassword(password)
+    if (!pwCheck.isValid) {
+      throw new Error(pwCheck.errorMessage)
+    }
     const normEmail = normalizeEmail(email)
     const cleanName = displayName.trim()
     const authInstance = getAuthInstance()

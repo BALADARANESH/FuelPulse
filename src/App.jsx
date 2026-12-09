@@ -21,6 +21,7 @@ const FuelStations = lazy(() => import('./pages/FuelStations'))
 const Reports = lazy(() => import('./pages/Reports'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Profile = lazy(() => import('./pages/Profile'))
+const AdminDatabase = lazy(() => import('./pages/AdminDatabase'))
 
 const PageFallback = () => (
   <div className="py-16 flex items-center justify-center">
@@ -153,6 +154,14 @@ const App = () => {
           element={
             <ProtectedRoute>
               <Profile />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/database"
+          element={
+            <ProtectedRoute>
+              <AdminDatabase />
             </ProtectedRoute>
           }
         />

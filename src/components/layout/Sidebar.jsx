@@ -1,10 +1,11 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Car, Fuel, Route, BarChart3, Receipt,
-  Wrench, MapPin, FileText, Settings, User, LogOut, X
+  Wrench, MapPin, FileText, Settings, User, LogOut, X, Database
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useVehicle } from '../../context/VehicleContext'
+import { isAdminUser } from '../../lib/firestore'
 import logoIcon from '../../assets/logo-icon.svg'
 
 const NAV_ITEMS = [
@@ -25,6 +26,9 @@ const Sidebar = ({ mobile, onClose }) => {
   const { user, logout } = useAuth()
   const { selectedVehicle } = useVehicle()
   const navigate = useNavigate()
+  const visibleNavItems = isAdminUser(user)
+    ? [...NAV_ITEMS, { path: '/database', icon: Database, label: 'Admin Database' }]
+    : NAV_ITEMS
 
   const handleLogout = async () => {
     try {
@@ -70,7 +74,7 @@ const Sidebar = ({ mobile, onClose }) => {
 
       {/* Nav Items */}
       <nav className="flex-1 overflow-y-auto py-3 px-2">
-        {NAV_ITEMS.map(({ path, icon: Icon, label }) => (
+        {visibleNavItems.map(({ path, icon: Icon, label }) => (
           <NavLink
             key={path}
             to={path}

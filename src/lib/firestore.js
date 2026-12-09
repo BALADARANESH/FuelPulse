@@ -1096,3 +1096,60 @@ export const importAllUserData = async (userId, backupData) => {
 
   return { importedCount }
 }
+
+export const ADMIN_EMAIL = 'baladaranesh.c.s@gmail.com'
+
+export const isAdminUser = (user) =>
+  String(user?.email || '').trim().toLowerCase() === ADMIN_EMAIL
+
+/**
+ * Admin Database Inspector: collects current user's cloud/local collections,
+ * attempts cross-user Firestore inspection if Security Rules permit, and
+ * reads local browser storage caches.
+ */
+export const getAdminDatabaseOverview = async (userId) => {
+  const activeDataset = userId ? await exportAllUserData(userId) : {}
+
+  let cloudUsers = []
+  let cloudUsersError = null
+
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
+    try {
+      const usersSnap = await getDocs(collection(db, 'users'))
+      cloudUsers = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    } catch (err) {
+      cloudUsersError = err?.code || err?.message || 'permission-denied'
+    }
+  }
+
+  const readJson = (key, fallback = []) => {
+    try {
+      const raw = localStorage.getItem(key)
+      return raw ? JSON.parse(raw) : fallback
+    } catch {
+      return fallback
+    }
+  }
+
+  const localAccountsMap = readJson('fuelpulse_local_accounts', {})
+  const localAccounts = Object.values(localAccountsMap)
+  const sentVerificationEmails = readJson('fuelpulse_sent_verification_emails', [])
+  const emailAlertHistory = readJson(`fuelpulse_email_alerts_history_${userId || 'guest'}`, [])
+  const milestoneAlertsMap = readJson(`fuelpulse_milestone_alerts_${userId || 'guest'}`, {})
+  const milestoneAlerts = Object.entries(milestoneAlertsMap).map(([key, val]) => ({
+    id: key,
+    ...val,
+  }))
+
+  return {
+    cloudReady: isCloudReady(),
+    cloudUsers,
+    cloudUsersError,
+    activeDataset,
+    localAccounts,
+    sentVerificationEmails,
+    emailAlertHistory,
+    milestoneAlerts,
+  }
+}

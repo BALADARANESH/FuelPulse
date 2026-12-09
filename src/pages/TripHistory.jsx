@@ -6,6 +6,7 @@ import {
   subscribeTrips, addTrip, updateTrip, deleteTrip
 } from '../lib/firestore'
 import { exportTripsToCSV } from '../lib/csvExport'
+import { triggerServiceAlertByVehicleId } from '../lib/emailService'
 import TripForm from '../components/trips/TripForm'
 import TripTable from '../components/trips/TripTable'
 import Modal from '../components/ui/Modal'
@@ -42,6 +43,7 @@ const TripHistory = () => {
     setActionLoading(true)
     try {
       await addTrip(user.uid, data)
+      triggerServiceAlertByVehicleId(user, data.vehicleId, data.endOdometer, vehicles)
       toast.success('Trip saved successfully!')
       setIsAddModalOpen(false)
     } catch (err) {
@@ -57,6 +59,7 @@ const TripHistory = () => {
     setActionLoading(true)
     try {
       await updateTrip(user.uid, editingTrip.id, data)
+      triggerServiceAlertByVehicleId(user, data.vehicleId, data.endOdometer, vehicles)
       toast.success('Trip updated!')
       setEditingTrip(null)
     } catch (err) {

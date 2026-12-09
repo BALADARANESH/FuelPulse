@@ -270,8 +270,8 @@ const ServiceMaintenance = () => {
           </div>
 
           <div className="p-3 rounded-xl bg-storm-100/60 dark:bg-storm-900/60 border border-storm-200/80 dark:border-storm-800">
-            <span className="text-[10px] text-storm-500 dark:text-slate-500 uppercase font-semibold block">Trigger Threshold</span>
-            <span className="font-bold text-storm-900 dark:text-white">≤ 500 km remaining or Overdue</span>
+            <span className="text-[10px] text-storm-500 dark:text-slate-500 uppercase font-semibold block">Auto-Mail Milestones</span>
+            <span className="font-bold text-storm-900 dark:text-white">500 km · 250 km · 100 km · Overdue</span>
           </div>
 
           <div className="p-3 rounded-xl bg-storm-100/60 dark:bg-storm-900/60 border border-storm-200/80 dark:border-storm-800">

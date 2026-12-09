@@ -3,6 +3,7 @@ import { Plus, Car, Bike, AlertCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useVehicle } from '../context/VehicleContext'
 import { addVehicle, updateVehicle, deleteVehicle } from '../lib/firestore'
+import { checkAndTriggerServiceAlert } from '../lib/emailService'
 import VehicleCard from '../components/vehicles/VehicleCard'
 import VehicleForm from '../components/vehicles/VehicleForm'
 import QuickRideModal from '../components/vehicles/QuickRideModal'
@@ -42,6 +43,9 @@ const Vehicles = () => {
     setActionLoading(true)
     try {
       await updateVehicle(user.uid, editingVehicle.id, data)
+      if (data.currentOdometer) {
+        checkAndTriggerServiceAlert({ ...editingVehicle, ...data }, data.currentOdometer, user)
+      }
       toast.success('Vehicle updated successfully!')
       setEditingVehicle(null)
     } catch (err) {

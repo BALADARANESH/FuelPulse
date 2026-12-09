@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { User, Mail, Lock, ArrowRight, AlertCircle } from 'lucide-react'
+import { User, Mail, Lock, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { validateStrongPassword } from '../../lib/validation'
 import toast from 'react-hot-toast'
 
 const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
@@ -12,6 +13,8 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  const pwValidation = validateStrongPassword(password)
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
@@ -21,8 +24,8 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
       return
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    if (!pwValidation.isValid) {
+      setError(pwValidation.errorMessage)
       return
     }
 
@@ -98,9 +101,27 @@ const RegisterForm = ({ onSwitchToLogin, onCodeSent }) => {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 6 characters"
+            placeholder="Min 6 chars (e.g. Ride@2026)"
             className="input-field pl-10"
           />
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
+          {[
+            { ok: pwValidation.checks.minLength, label: '6+ characters' },
+            { ok: pwValidation.checks.hasUppercase, label: '1 Uppercase (A-Z)' },
+            { ok: pwValidation.checks.hasNumber, label: '1 Number (0-9)' },
+            { ok: pwValidation.checks.hasSpecial, label: '1 Special (!@#$)' },
+          ].map(({ ok, label }) => (
+            <span
+              key={label}
+              className={`inline-flex items-center gap-1 ${
+                ok ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-[#486B8A] dark:text-coastal-sky/75'
+              }`}
+            >
+              <CheckCircle2 className={`w-3 h-3 ${ok ? 'opacity-100' : 'opacity-35'}`} />
+              <span>{label}</span>
+            </span>
+          ))}
         </div>
       </div>
 

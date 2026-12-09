@@ -6,6 +6,7 @@
 
 import dayjs from 'dayjs'
 import toast from 'react-hot-toast'
+import { getLocalCollection, getServiceRecords, getVehicle } from './firestore'
 
 // Default email service configuration
 const STORAGE_PREFIX = 'fuelpulse_email_alerts'
@@ -127,23 +128,25 @@ export const formatServiceAlertEmail = ({
   nextServiceOdometer,
   remainingKm,
   status,
+  milestoneLabel = '',
   user,
 }) => {
-  const isOverdue = remainingKm < 0
+  const isOverdue = remainingKm <= 0
   const absRemaining = Math.abs(remainingKm)
   const vehicleName = vehicle.name || 'Vehicle'
   const regNumber = vehicle.regNumber || 'N/A'
+  const stageTag = milestoneLabel ? `[${milestoneLabel}] ` : ''
 
   const subject = isOverdue
-    ? `🚨 [OVERDUE] Service Alert: ${vehicleName} (${regNumber}) is ${absRemaining.toLocaleString('en-IN')} km overdue!`
-    : `⚠️ [DUE SOON] Service Reminder: ${vehicleName} (${regNumber}) service due in ${absRemaining.toLocaleString('en-IN')} km`
+    ? `🚨 ${stageTag}Service Alert: ${vehicleName} (${regNumber}) is ${absRemaining.toLocaleString('en-IN')} km overdue!`
+    : `⚠️ ${stageTag}Service Reminder: ${vehicleName} (${regNumber}) has only ${absRemaining.toLocaleString('en-IN')} km remaining`
 
   const bodyText = `
 FUELPULSE – SMART VEHICLE SERVICE ALERT
 ========================================
 Tagline: Smart Fuel. Smarter Journeys.
 Date: ${dayjs().format('DD MMMM YYYY, hh:mm A')}
-
+${milestoneLabel ? `Trigger Stage: ${milestoneLabel}\n` : ''}
 VEHICLE DETAILS:
 ----------------------------------------
 Vehicle:           ${vehicleName}
@@ -303,6 +306,8 @@ export const sendServiceAlertEmail = async ({
   nextServiceOdometer,
   remainingKm,
   status,
+  milestoneLabel = '',
+  stageKey = '',
   user,
   customRecipient = null,
   isManual = false,
@@ -322,6 +327,7 @@ export const sendServiceAlertEmail = async ({
     nextServiceOdometer,
     remainingKm,
     status,
+    milestoneLabel,
     user,
   })
 
@@ -335,7 +341,9 @@ export const sendServiceAlertEmail = async ({
     currentOdometer: Number(currentOdometer),
     nextServiceOdometer: Number(nextServiceOdometer),
     remainingKm: Number(remainingKm),
-    status: remainingKm < 0 ? 'overdue' : 'due_soon',
+    status: remainingKm <= 0 ? 'overdue' : 'due_soon',
+    milestoneLabel,
+    stageKey,
     isManual,
     subject,
   }
@@ -526,8 +534,48 @@ export const openGmailCompose = (recipient, subject, body) => {
   window.open(gmailUrl, '_blank')
 }
 
+const MILESTONE_KEY_PREFIX = 'fuelpulse_milestone_alerts_'
+
+export const getSentMilestoneHistory = (userId = 'guest') => {
+  try {
+    const raw = localStorage.getItem(`${MILESTONE_KEY_PREFIX}${userId}`)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+const markMilestoneSent = (userId, milestoneId, payload) => {
+  try {
+    const existing = getSentMilestoneHistory(userId)
+    existing[milestoneId] = { ...payload, sentAt: new Date().toISOString() }
+    localStorage.setItem(`${MILESTONE_KEY_PREFIX}${userId}`, JSON.stringify(existing))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const resolveCrossedMilestone = (remainingKm, customThresholdKm = 500) => {
+  if (remainingKm <= 0) {
+    return { stage: 'overdue', label: 'SERVICE OVERDUE' }
+  }
+  if (remainingKm <= 100) {
+    return { stage: 'critical_100', label: '100 KM URGENT DEADLINE' }
+  }
+  if (remainingKm <= 250) {
+    return { stage: 'warning_250', label: '250 KM SERVICE WARNING' }
+  }
+  const outerThreshold = Math.max(500, Number(customThresholdKm) || 500)
+  if (remainingKm <= outerThreshold) {
+    return { stage: `notice_${outerThreshold}`, label: `${outerThreshold} KM REMINDER` }
+  }
+  return null
+}
+
 /**
- * Automatic evaluation triggered whenever an odometer increases
+ * Multi-stage automatic mail evaluation triggered whenever odometer updates
+ * (Log Ride, Add Fuel, Log Trip, or Edit Vehicle).
+ * Fires silently at 500 km, 250 km, 100 km, and Overdue deadlines.
  */
 export const checkAndTriggerServiceAlert = async (
   vehicle,
@@ -535,43 +583,88 @@ export const checkAndTriggerServiceAlert = async (
   user,
   lastRecord = null
 ) => {
-  if (!vehicle || !newOdometer) return null
+  if (!vehicle || newOdometer === undefined || newOdometer === null) return null
+  const uid = user?.uid || 'guest'
 
-  const settings = getServiceAlertSettings(user?.uid || 'guest')
+  const settings = getServiceAlertSettings(uid)
   if (!settings.enabled) return null
 
-  const currentOdo = Number(newOdometer)
-  const lastServiceOdo = Number(
-    lastRecord?.odometer || vehicle.lastServiceOdometer || vehicle.initialOdometer || 0
-  )
-  const interval = Number(vehicle.serviceIntervalKm || 3000)
-  const nextServiceOdo = Number(lastRecord?.nextServiceOdometer || (lastServiceOdo + interval))
-  const remainingKm = nextServiceOdo - currentOdo
-
-  const isOverdue = remainingKm < 0
-  const isApproaching = remainingKm <= (settings.thresholdKm || 500)
-
-  if (isOverdue || isApproaching) {
-    // Check if we already alerted today to prevent repetitive emails on every 5 km ride
-    const history = getEmailAlertHistory(user?.uid || 'guest')
-    const recentAlert = history.find(
-      (h) =>
-        h.vehicleId === vehicle.id &&
-        dayjs().diff(dayjs(h.date), 'hour') < 12 // once every 12 hours max unless forced
-    )
-
-    if (!recentAlert) {
-      return await sendServiceAlertEmail({
-        vehicle,
-        currentOdometer: currentOdo,
-        nextServiceOdometer: nextServiceOdo,
-        remainingKm,
-        status: isOverdue ? 'overdue' : 'due_soon',
-        user,
-        isManual: false,
-      })
+  // Resolve latest maintenance record automatically if caller didn't pass one
+  let resolvedLastRecord = lastRecord
+  if (!resolvedLastRecord && uid !== 'guest') {
+    const cachedServices = getLocalCollection(uid, 'service_records')
+      .filter((r) => r.vehicleId === vehicle.id)
+    if (cachedServices.length > 0) {
+      resolvedLastRecord = cachedServices[0]
+    } else {
+      try {
+        const fetched = await getServiceRecords(uid, vehicle.id)
+        resolvedLastRecord = fetched?.[0] || null
+      } catch {
+        resolvedLastRecord = null
+      }
     }
   }
 
-  return null
+  const currentOdo = Number(newOdometer)
+  const lastServiceOdo = Number(
+    resolvedLastRecord?.odometer || vehicle.lastServiceOdometer || vehicle.initialOdometer || 0
+  )
+  const interval = Number(vehicle.serviceIntervalKm || 3000)
+  const nextServiceOdo = Number(
+    resolvedLastRecord?.nextServiceOdometer || (lastServiceOdo + interval)
+  )
+  const remainingKm = nextServiceOdo - currentOdo
+
+  const milestone = resolveCrossedMilestone(remainingKm, settings.thresholdKm)
+  if (!milestone) return null
+
+  const milestoneId = `${vehicle.id}_${nextServiceOdo}_${milestone.stage}`
+  const sentMap = getSentMilestoneHistory(uid)
+  if (sentMap[milestoneId]) {
+    // Already emailed automatically for this exact threshold stage in this service cycle
+    return null
+  }
+
+  const res = await sendServiceAlertEmail({
+    vehicle,
+    currentOdometer: currentOdo,
+    nextServiceOdometer: nextServiceOdo,
+    remainingKm,
+    status: remainingKm <= 0 ? 'overdue' : 'due_soon',
+    milestoneLabel: milestone.label,
+    stageKey: milestone.stage,
+    user,
+    isManual: false,
+  })
+
+  if (res?.sentViaApi) {
+    markMilestoneSent(uid, milestoneId, {
+      vehicleId: vehicle.id,
+      vehicleName: vehicle.name,
+      nextServiceOdo,
+      remainingKm,
+      stage: milestone.stage,
+      label: milestone.label,
+    })
+  }
+
+  return { ...res, milestone }
+}
+
+/**
+ * Shared 1-line helper for Fuel, Trip, and Vehicle pages after an odometer change
+ */
+export const triggerServiceAlertByVehicleId = async (
+  user,
+  vehicleId,
+  candidateOdometer,
+  vehiclesList = []
+) => {
+  if (!user || !vehicleId || !candidateOdometer) return null
+  const veh =
+    vehiclesList.find((v) => v.id === vehicleId) ||
+    (await getVehicle(user.uid, vehicleId).catch(() => null))
+  if (!veh) return null
+  return checkAndTriggerServiceAlert(veh, Number(candidateOdometer), user)
 }

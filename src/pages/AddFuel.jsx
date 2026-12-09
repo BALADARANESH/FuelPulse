@@ -6,6 +6,7 @@ import {
   subscribeFuelEntries, subscribeFuelStations, addFuelEntry, updateFuelEntry, deleteFuelEntry
 } from '../lib/firestore'
 import { exportFuelEntriesToCSV } from '../lib/csvExport'
+import { triggerServiceAlertByVehicleId } from '../lib/emailService'
 import FuelEntryForm from '../components/fuel/FuelEntryForm'
 import FuelEntryTable from '../components/fuel/FuelEntryTable'
 import Modal from '../components/ui/Modal'
@@ -50,6 +51,7 @@ const AddFuel = () => {
     setActionLoading(true)
     try {
       await addFuelEntry(user.uid, data)
+      triggerServiceAlertByVehicleId(user, data.vehicleId, data.odometer, vehicles)
       toast.success('Fuel entry saved successfully!')
       setIsAddModalOpen(false)
     } catch (err) {
@@ -65,6 +67,7 @@ const AddFuel = () => {
     setActionLoading(true)
     try {
       await updateFuelEntry(user.uid, editingEntry.id, data)
+      triggerServiceAlertByVehicleId(user, data.vehicleId, data.odometer, vehicles)
       toast.success('Fuel entry updated!')
       setEditingEntry(null)
     } catch (err) {
