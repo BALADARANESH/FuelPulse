@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Mail, Send, Copy, ExternalLink, Check, AlertOctagon,
-  AlertTriangle, Shield, CheckCircle, Clock
+  AlertTriangle, Shield, CheckCircle, Clock, Settings as SettingsIcon
 } from 'lucide-react'
 import Modal from '../ui/Modal'
 import Badge from '../ui/Badge'
@@ -177,13 +178,21 @@ const EmailAlertModal = ({
         </div>
 
         {dispatchInfo && (
-          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-800 dark:text-amber-300 space-y-2">
             <p className="font-semibold">
               {dispatchInfo.needsActivation
                 ? '1-Time Activation Required for FormSubmit'
                 : 'Automated Background Mail Needs Key'}
             </p>
             <p>{dispatchInfo.message}</p>
+            <Link
+              to="/settings"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 font-bold underline text-coastal-blue dark:text-coastal-sky"
+            >
+              <SettingsIcon className="w-3.5 h-3.5" />
+              <span>Open Settings → Connect Personal Gmail Script</span>
+            </Link>
           </div>
         )}
 

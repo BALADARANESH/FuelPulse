@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { Wrench, Plus, Download, Filter, AlertTriangle, Mail, Send, Bell, CheckCircle2, Clock } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useVehicle } from '../context/VehicleContext'
@@ -7,8 +8,12 @@ import {
 } from '../lib/firestore'
 import { exportServiceRecordsToCSV } from '../lib/csvExport'
 import {
-  getEmailAlertHistory, sendServiceAlertEmail, getServiceAlertSettings, saveServiceAlertSettings, openGmailCompose
+  getEmailAlertHistory,
+  sendServiceAlertEmail,
+  getMailServerStatus,
+  getMailWebhookUrl,
 } from '../lib/emailService'
+import EmailAlertModal from '../components/service/EmailAlertModal'
 import ServiceReminder from '../components/service/ServiceReminder'
 import ServiceCard from '../components/service/ServiceCard'
 import ServiceForm from '../components/service/ServiceForm'
@@ -30,6 +35,12 @@ const ServiceMaintenance = () => {
   const [editingRecord, setEditingRecord] = useState(null)
   const [deletingRecord, setDeletingRecord] = useState(null)
   const [actionLoading, setActionLoading] = useState(false)
+  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false)
+  const [mailServerStatus, setMailServerStatus] = useState({ configured: false, provider: null })
+
+  useEffect(() => {
+    getMailServerStatus().then(setMailServerStatus)
+  }, [])
 
   useEffect(() => {
     if (!user) return
@@ -220,6 +231,11 @@ const ServiceMaintenance = () => {
           {activeVehicle && (
             <button
               onClick={async () => {
+                const isMailReady = Boolean(mailServerStatus.configured || getMailWebhookUrl(user?.uid))
+                if (!isMailReady) {
+                  setIsEmailModalOpen(true)
+                  return
+                }
                 const curOdo = Number(activeVehicle.currentOdometer || activeVehicle.initialOdometer || 0)
                 const lastServiceOdo = Number(activeVehicle.lastServiceOdometer || activeVehicle.initialOdometer || 0)
                 const interval = Number(activeVehicle.serviceIntervalKm || 3000)
@@ -236,7 +252,7 @@ const ServiceMaintenance = () => {
                   isManual: true,
                 })
                 if (res && !res.sentViaApi) {
-                  openGmailCompose(res.recipient, res.subject, res.bodyText)
+                  setIsEmailModalOpen(true)
                 }
               }}
               className="btn-secondary text-xs flex items-center gap-1.5 self-start sm:self-auto"
@@ -260,10 +276,20 @@ const ServiceMaintenance = () => {
 
           <div className="p-3 rounded-xl bg-storm-100/60 dark:bg-storm-900/60 border border-storm-200/80 dark:border-storm-800">
             <span className="text-[10px] text-storm-500 dark:text-slate-500 uppercase font-semibold block">System Status</span>
-            <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Active & Monitoring</span>
-            </span>
+            {mailServerStatus.configured || getMailWebhookUrl(user?.uid) ? (
+              <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Connected ({getMailWebhookUrl(user?.uid) ? 'Personal Gmail Script' : mailServerStatus.provider})</span>
+              </span>
+            ) : (
+              <Link
+                to="/settings"
+                className="font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 mt-0.5"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>Mail Setup Required → Connect in Settings</span>
+              </Link>
+            )}
           </div>
         </div>
 
@@ -275,23 +301,34 @@ const ServiceMaintenance = () => {
             <div className="pt-2 border-t border-storm-200 dark:border-storm-700/60 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-storm-700 dark:text-slate-300">
                 <Clock className="w-3.5 h-3.5 text-storm-500" />
-                <span>Recent Dispatched Service Alert Emails ({history.length})</span>
+                <span>Recent Service Alert Attempts ({history.length})</span>
               </div>
               <div className="space-y-1.5 max-h-36 overflow-y-auto">
                 {history.slice(0, 5).map((item) => (
                   <div
                     key={item.id}
-                    className="p-2 rounded-lg bg-storm-100/40 dark:bg-storm-900/40 border border-storm-200/60 dark:border-storm-800 flex items-center justify-between text-xs font-mono"
+                    className="p-2 rounded-lg bg-storm-100/40 dark:bg-storm-900/40 border border-storm-200/60 dark:border-storm-800 flex items-center justify-between gap-2 text-xs font-mono"
                   >
-                    <div>
+                    <div className="min-w-0 truncate">
                       <span className="font-bold text-storm-900 dark:text-white">{item.vehicleName}: </span>
                       <span className="text-storm-600 dark:text-slate-300">
                         Odometer {item.currentOdometer?.toLocaleString('en-IN')} km ({item.status === 'overdue' ? `🚨 Overdue by ${Math.abs(item.remainingKm)} km` : `⚠️ Due in ${item.remainingKm} km`})
                       </span>
                     </div>
-                    <span className="text-[10px] text-storm-500 dark:text-slate-500">
-                      {new Date(item.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    </span>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                          item.sentViaApi
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        }`}
+                      >
+                        {item.sentViaApi ? 'Delivered' : 'Setup Needed'}
+                      </span>
+                      <span className="text-[10px] text-storm-500 dark:text-slate-500">
+                        {new Date(item.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -299,6 +336,17 @@ const ServiceMaintenance = () => {
           )
         })()}
       </div>
+
+      {/* Interactive Alert & Gmail Compose Modal */}
+      {activeVehicle && (
+        <EmailAlertModal
+          isOpen={isEmailModalOpen}
+          onClose={() => setIsEmailModalOpen(false)}
+          vehicle={activeVehicle}
+          lastRecord={records.find((r) => r.vehicleId === activeVehicle.id) || null}
+          user={user}
+        />
+      )}
 
       {/* Add Modal */}
       <Modal

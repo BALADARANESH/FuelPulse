@@ -20,6 +20,7 @@ import {
   saveServiceAlertSettings,
   sendServiceAlertEmail,
   openGmailCompose,
+  formatServiceAlertEmail,
   getMailWebhookUrl,
   saveMailWebhookUrl,
   getMailServerStatus,
@@ -413,25 +414,41 @@ const Settings = () => {
               <button
                 type="button"
                 onClick={async () => {
+                  const activeWebhook = mailWebhookUrl?.trim()
+                    ? saveMailWebhookUrl(user.uid, mailWebhookUrl.trim())
+                    : getMailWebhookUrl(user.uid)
+                  const recipient = alertEmail || user.email || 'baladaranesh.c.s@gmail.com'
                   const curOdo = Number(selectedVehicle.currentOdometer || selectedVehicle.initialOdometer || 0)
                   const lastServiceOdo = Number(selectedVehicle.lastServiceOdometer || selectedVehicle.initialOdometer || 0)
                   const interval = Number(selectedVehicle.serviceIntervalKm || 3000)
                   const nextServiceOdo = lastServiceOdo + interval
                   const remaining = nextServiceOdo - curOdo
+                  const status = remaining < 0 ? 'overdue' : 'due_soon'
 
-                  const res = await sendServiceAlertEmail({
+                  if (!mailServerStatus.configured && !activeWebhook) {
+                    const { subject, bodyText } = formatServiceAlertEmail({
+                      vehicle: selectedVehicle,
+                      currentOdometer: curOdo,
+                      nextServiceOdometer: nextServiceOdo,
+                      remainingKm: remaining,
+                      status,
+                      user: { ...user, email: recipient },
+                    })
+                    openGmailCompose(recipient, subject, bodyText)
+                    toast('Opened Gmail compose! Paste a Google Apps Script URL above to enable background auto-emails.', { icon: '✉️', duration: 6000 })
+                    return
+                  }
+
+                  await sendServiceAlertEmail({
                     vehicle: selectedVehicle,
                     currentOdometer: curOdo,
                     nextServiceOdometer: nextServiceOdo,
                     remainingKm: remaining,
-                    status: remaining < 0 ? 'overdue' : 'due_soon',
+                    status,
                     user,
-                    customRecipient: alertEmail || user.email,
+                    customRecipient: recipient,
                     isManual: true,
                   })
-                  if (res && !res.sentViaApi) {
-                    openGmailCompose(res.recipient, res.subject, res.bodyText)
-                  }
                 }}
                 className="btn-secondary text-xs py-2 px-4 flex items-center gap-1.5"
               >

@@ -171,7 +171,7 @@ Once serviced, remember to log the maintenance record in FuelPulse to reset your
 
 Safe riding & happy driving,
 FuelPulse Smart Fleet Assistant
-https://fuelpulse-smart-tracker.netlify.app
+https://fuel-pulse-three.vercel.app
   `.trim()
 
   return { subject, bodyText }
@@ -375,8 +375,8 @@ export const sendServiceAlertEmail = async ({
     }
   }
 
-  // 3. Record in audit history
-  recordAlertSent(user?.uid || 'guest', alertRecord)
+  // 3. Record in audit history with real delivery status
+  recordAlertSent(user?.uid || 'guest', { ...alertRecord, sentViaApi, provider })
 
   // 4. Honest In-App Notification Toast
   if (sentViaApi) {
