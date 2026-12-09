@@ -18,10 +18,11 @@ import {
 import {
   createProfile,
   getProfile,
+  getPreferences,
   updateProfile,
   migrateLocalDataToCloud,
 } from '../lib/firestore'
-import { sendVerificationCodeEmail } from '../lib/emailService'
+import { sendVerificationCodeEmail, saveMailWebhookUrl } from '../lib/emailService'
 import { autoRestoreOwnerDataIfNeeded } from '../lib/dataRecovery'
 
 const AuthContext = createContext(null)
@@ -112,6 +113,10 @@ export const AuthProvider = ({ children }) => {
         await migrateLocalDataToCloud(activeUser.uid, localUids)
       }
       await autoRestoreOwnerDataIfNeeded(activeUser)
+      const prefs = await getPreferences(activeUser.uid).catch(() => null)
+      if (prefs?.mailWebhookUrl) {
+        saveMailWebhookUrl(activeUser.uid, prefs.mailWebhookUrl)
+      }
     } catch (err) {
       console.warn('Post-login data sync/recovery warning:', err)
     }

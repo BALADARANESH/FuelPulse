@@ -16,7 +16,14 @@ import {
 import { buildCloudShareUrl } from '../lib/firebase'
 import { restoreBulletPdfData } from '../lib/dataRecovery'
 import {
-  getServiceAlertSettings, saveServiceAlertSettings, sendServiceAlertEmail, openGmailCompose
+  getServiceAlertSettings,
+  saveServiceAlertSettings,
+  sendServiceAlertEmail,
+  openGmailCompose,
+  getMailWebhookUrl,
+  saveMailWebhookUrl,
+  getMailServerStatus,
+  GOOGLE_APPS_SCRIPT_SNIPPET,
 } from '../lib/emailService'
 import toast from 'react-hot-toast'
 
@@ -36,6 +43,8 @@ const Settings = () => {
   const [reminderKm, setReminderKm] = useState(500)
   const [alertEmail, setAlertEmail] = useState('')
   const [emailAlertsEnabled, setEmailAlertsEnabled] = useState(true)
+  const [mailWebhookUrl, setMailWebhookUrl] = useState('')
+  const [mailServerStatus, setMailServerStatus] = useState({ configured: false, provider: null })
   const [loading, setLoading] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [cloudConfigInput, setCloudConfigInput] = useState('')
@@ -177,11 +186,19 @@ const Settings = () => {
         if (p?.reminderKm) setReminderKm(p.reminderKm)
 
         const alertSettings = getServiceAlertSettings(user.uid)
+        const syncedWebhook = p?.mailWebhookUrl || alertSettings?.mailWebhookUrl || getMailWebhookUrl(user.uid)
+        if (syncedWebhook) {
+          saveMailWebhookUrl(user.uid, syncedWebhook)
+          setMailWebhookUrl(syncedWebhook)
+        }
         if (alertSettings) {
           setAlertEmail(alertSettings.recipientEmail || user.email || '')
           setEmailAlertsEnabled(alertSettings.enabled !== false)
           if (alertSettings.thresholdKm) setReminderKm(alertSettings.thresholdKm)
         }
+
+        const srvStatus = await getMailServerStatus()
+        setMailServerStatus(srvStatus)
       } catch (err) {
         console.warn('Could not load preferences:', err)
       }
@@ -194,8 +211,10 @@ const Settings = () => {
     if (!user) return
     setLoading(true)
     try {
+      const cleanWebhook = saveMailWebhookUrl(user.uid, mailWebhookUrl)
       await updatePreferences(user.uid, {
         reminderKm: Number(reminderKm),
+        mailWebhookUrl: cleanWebhook,
       })
       saveServiceAlertSettings(user.uid, {
         enabled: emailAlertsEnabled,
@@ -203,6 +222,7 @@ const Settings = () => {
         thresholdKm: Number(reminderKm),
         alertOnOverdue: true,
         alertOnApproaching: true,
+        mailWebhookUrl: cleanWebhook,
       })
       toast.success('Preferences & email alert settings saved!')
     } catch (err) {
@@ -310,6 +330,75 @@ const Settings = () => {
               Enable automatic service email alerts on ride & refuel logs
             </span>
           </label>
+
+          {/* Automated Mail Access (Free Personal Gmail Apps Script or Vercel Server Key) */}
+          <div className="p-3.5 rounded-xl bg-storm-50 dark:bg-storm-900 border border-storm-200 dark:border-storm-700 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-coastal-blue" />
+                <span className="text-xs font-bold text-storm-900 dark:text-white">
+                  Automated Inbox Mail Delivery
+                </span>
+              </div>
+              {mailServerStatus.configured || mailWebhookUrl?.trim() ? (
+                <span className="badge-green text-[11px]">
+                  Connected ({mailWebhookUrl?.trim() ? 'Personal Gmail Script' : mailServerStatus.provider})
+                </span>
+              ) : (
+                <span className="badge-yellow text-[11px]">Needs 1-Time Setup</span>
+              )}
+            </div>
+
+            <p className="text-[11px] text-storm-600 dark:text-slate-400 leading-relaxed">
+              To send real automated emails straight from your Gmail (no spam/errors, free 100 emails/day across all your devices):
+              <br />
+              1. Copy the 5-line script below → open{' '}
+              <a
+                href="https://script.google.com/home/start"
+                target="_blank"
+                rel="noreferrer"
+                className="text-coastal-blue dark:text-coastal-sky underline font-semibold"
+              >
+                script.google.com
+              </a>{' '}
+              → <strong>New project</strong> → paste &amp; save.
+              <br />
+              2. Click <strong>Deploy → New deployment → Web app</strong> → set <em>Who has access</em> to <strong>Anyone</strong> → Authorize → copy the <code className="text-[10px]">/exec</code> URL below &amp; save.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(GOOGLE_APPS_SCRIPT_SNIPPET)
+                  toast.success('5-line Gmail script copied! Paste it into script.google.com')
+                }}
+                className="btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy 5-Line Gmail Script</span>
+              </button>
+              <a
+                href="https://script.google.com/home/start"
+                target="_blank"
+                rel="noreferrer"
+                className="btn-ghost text-[11px] py-1.5 px-2.5 underline"
+              >
+                Open Google Apps Script →
+              </a>
+            </div>
+
+            <div>
+              <label className="label text-[10px]">Personal Gmail Web App URL (synced across PC &amp; Phone)</label>
+              <input
+                type="url"
+                value={mailWebhookUrl}
+                onChange={(e) => setMailWebhookUrl(e.target.value)}
+                placeholder="https://script.google.com/macros/s/.../exec"
+                className="input-field font-mono text-xs"
+              />
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button

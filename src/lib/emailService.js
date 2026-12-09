@@ -9,6 +9,55 @@ import toast from 'react-hot-toast'
 
 // Default email service configuration
 const STORAGE_PREFIX = 'fuelpulse_email_alerts'
+const MAIL_WEBHOOK_GLOBAL_KEY = 'fuelpulse_global_mail_webhook_url'
+
+export const GOOGLE_APPS_SCRIPT_SNIPPET = `function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  MailApp.sendEmail({
+    to: data.to,
+    subject: data.subject,
+    body: data.text
+  });
+  return ContentService.createTextOutput("OK").setMimeType(ContentService.MimeType.TEXT);
+}`
+
+export const getMailWebhookUrl = (userId = 'guest') => {
+  try {
+    const settings = getServiceAlertSettings(userId)
+    if (settings?.mailWebhookUrl) return settings.mailWebhookUrl
+    return localStorage.getItem(MAIL_WEBHOOK_GLOBAL_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export const saveMailWebhookUrl = (userId = 'guest', url = '') => {
+  const clean = String(url || '').trim()
+  try {
+    if (clean) {
+      localStorage.setItem(MAIL_WEBHOOK_GLOBAL_KEY, clean)
+    } else {
+      localStorage.removeItem(MAIL_WEBHOOK_GLOBAL_KEY)
+    }
+    const existing = getServiceAlertSettings(userId)
+    saveServiceAlertSettings(userId, { ...existing, mailWebhookUrl: clean })
+  } catch (err) {
+    console.warn('Could not save mail webhook URL:', err)
+  }
+  return clean
+}
+
+export const getMailServerStatus = async () => {
+  try {
+    const resp = await fetch('/api/send-email')
+    if (resp.ok) {
+      return await resp.json()
+    }
+  } catch {
+    // ignore offline/dev errors
+  }
+  return { configured: false, provider: null }
+}
 
 /**
  * Retrieve user's service alert email preferences
@@ -137,23 +186,37 @@ https://fuelpulse-smart-tracker.netlify.app
  */
 /**
  * Shared email dispatcher helper:
- * 1) Vercel /api/send-email (Brevo / Resend)
+ * 1) Vercel /api/send-email (Personal Google Apps Script relay / Brevo / Resend)
  * 2) Optional client Webhook
- * 3) FormSubmit AJAX with bounded 7s timeout so mobile never stalls
+ * 3) FormSubmit AJAX fallback (15s timeout)
  */
-const dispatchEmailPayload = async ({ to, subject, text, formSubmitFields = {}, webhookExtra = {} }) => {
+const dispatchEmailPayload = async ({
+  to,
+  subject,
+  text,
+  userId = 'guest',
+  formSubmitFields = {},
+  webhookExtra = {},
+}) => {
   let sentViaApi = false
   let needsActivation = false
   let apiMessage = ''
   let provider = null
 
+  const savedWebhookUrl = getMailWebhookUrl(userId)
+
   try {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
-    const t = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null
+    const t = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null
     const apiResp = await fetch('/api/send-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to, subject, text }),
+      body: JSON.stringify({
+        to,
+        subject,
+        text,
+        ...(savedWebhookUrl ? { webhookUrl: savedWebhookUrl } : {}),
+      }),
       signal: ctrl?.signal,
     })
     if (t) clearTimeout(t)
@@ -194,7 +257,7 @@ const dispatchEmailPayload = async ({ to, subject, text, formSubmitFields = {}, 
   if (!sentViaApi) {
     try {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
-      const t = ctrl ? setTimeout(() => ctrl.abort(), 7000) : null
+      const t = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null
       const formSubmitUrl = `https://formsubmit.co/ajax/${encodeURIComponent(to)}`
       const resp = await fetch(formSubmitUrl, {
         method: 'POST',
@@ -226,7 +289,7 @@ const dispatchEmailPayload = async ({ to, subject, text, formSubmitFields = {}, 
     } catch (fsErr) {
       console.warn('FormSubmit dispatch timed out or skipped:', fsErr)
       if (!apiMessage) {
-        apiMessage = 'Automated mail server is not configured or timed out.'
+        apiMessage = 'Mail server is not connected yet. Connect Personal Gmail Script in Settings to send automatically.'
       }
     }
   }
@@ -281,6 +344,7 @@ export const sendServiceAlertEmail = async ({
     to: recipient,
     subject,
     text: bodyText,
+    userId: user?.uid || 'guest',
     formSubmitFields: {
       Vehicle: `${vehicle.name} (${vehicle.regNumber?.toUpperCase() || ''})`,
       Odometer: `${currentOdometer} km`,
