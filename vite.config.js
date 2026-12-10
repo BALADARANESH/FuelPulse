@@ -3,6 +3,12 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(
+      (process.env.VERCEL_GIT_COMMIT_SHA && process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7)) ||
+        `v${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}`
+    ),
+  },
   plugins: [
     react(),
     VitePWA({
@@ -46,7 +52,7 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // Precache only the core shell + essential icons so mobile PWA install & OTA updates finish in ~1-2s
         globPatterns: ['**/*.{html,css,ico,svg}', 'icons/icon-192x192.png', 'icons/icon-512x512.png', 'icons/icon-maskable-512x512.png', 'assets/index-*.js', 'assets/vendor-react-*.js'],
-        globIgnores: ['**/vendor-pdf*', '**/vendor-recharts*', '**/html2canvas*', '**/icon-72*', '**/icon-96*', '**/icon-128*', '**/icon-144*', '**/icon-152*', '**/icon-384*', '**/screenshot-*'],
+        globIgnores: ['**/vendor-pdf*', '**/vendor-recharts*', '**/vendor-xlsx*', '**/html2canvas*', '**/icon-72*', '**/icon-96*', '**/icon-128*', '**/icon-144*', '**/icon-152*', '**/icon-384*', '**/screenshot-*'],
         runtimeCaching: [
           {
             urlPattern: /\/assets\/.*\.(?:js|css)$/i,
@@ -76,6 +82,7 @@ export default defineConfig({
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-recharts': ['recharts'],
           'vendor-pdf': ['jspdf', 'jspdf-autotable'],
+          'vendor-xlsx': ['xlsx'],
           'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage'],
         },
       },

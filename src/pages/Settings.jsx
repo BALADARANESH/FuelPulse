@@ -12,6 +12,7 @@ import {
   updatePreferences,
   exportAllUserData,
   importAllUserData,
+  recordOtaUpdateEvent,
 } from '../lib/firestore'
 import { buildCloudShareUrl } from '../lib/firebase'
 import {
@@ -50,12 +51,25 @@ const Settings = () => {
 
   const handleCheckOTAUpdate = async () => {
     setCheckingUpdate(true)
+    const startedAt = Date.now()
+    const currentAppVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'latest'
+    const prevVersion = localStorage.getItem('fuelpulse_installed_version') || currentAppVersion
     try {
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration()
         if (reg) {
           await reg.update()
           if (reg.waiting) {
+            recordOtaUpdateEvent({
+              userId: user?.uid,
+              userEmail: user?.email,
+              displayName: user?.displayName,
+              fromVersion: prevVersion,
+              toVersion: currentAppVersion,
+              trigger: 'manual-settings-ota',
+              durationMs: Date.now() - startedAt,
+            })
+            localStorage.setItem('fuelpulse_installed_version', currentAppVersion)
             reg.waiting.postMessage({ type: 'SKIP_WAITING' })
             toast.success('New OTA update found! Applying now...')
             setTimeout(() => window.location.reload(), 600)
@@ -65,12 +79,22 @@ const Settings = () => {
             toast.success('Downloading new OTA update in background...')
             reg.installing.addEventListener('statechange', (ev) => {
               if (ev.target.state === 'installed') {
+                recordOtaUpdateEvent({
+                  userId: user?.uid,
+                  userEmail: user?.email,
+                  displayName: user?.displayName,
+                  fromVersion: prevVersion,
+                  toVersion: currentAppVersion,
+                  trigger: 'manual-settings-ota',
+                  durationMs: Date.now() - startedAt,
+                })
+                localStorage.setItem('fuelpulse_installed_version', currentAppVersion)
                 window.location.reload()
               }
             })
             return
           }
-          toast.success('FuelPulse is up to date! (v1.1.0 Production)')
+          toast.success(`FuelPulse is up to date! (${currentAppVersion})`)
         } else {
           toast.success('App cache refreshed successfully!')
         }

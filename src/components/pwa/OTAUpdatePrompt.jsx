@@ -1,10 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
 import { RefreshCw, Sparkles, X } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
+import { recordOtaUpdateEvent } from '../../lib/firestore'
 import toast from 'react-hot-toast'
 
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'latest'
+
 const OTAUpdatePrompt = () => {
+  const { user } = useAuth()
   const [needRefresh, setNeedRefresh] = useState(false)
   const waitingWorkerRef = useRef(null)
+  const detectedAtRef = useRef(Date.now())
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
@@ -39,12 +45,14 @@ const OTAUpdatePrompt = () => {
 
       if (reg.waiting && navigator.serviceWorker.controller) {
         waitingWorkerRef.current = reg.waiting
+        detectedAtRef.current = Date.now()
         setNeedRefresh(true)
       }
 
       reg.addEventListener('updatefound', () => {
         const newWorker = reg.installing
         if (!newWorker) return
+        detectedAtRef.current = Date.now()
         newWorker.addEventListener('statechange', () => {
           if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
             waitingWorkerRef.current = newWorker
@@ -73,6 +81,18 @@ const OTAUpdatePrompt = () => {
   }, [])
 
   const handleApplyUpdate = () => {
+    const durationMs = Math.max(100, Date.now() - detectedAtRef.current)
+    const fromVersion = localStorage.getItem('fuelpulse_installed_version') || 'prev'
+    recordOtaUpdateEvent({
+      userId: user?.uid || null,
+      userEmail: user?.email || '',
+      displayName: user?.displayName || '',
+      fromVersion,
+      toVersion: APP_VERSION,
+      trigger: 'ota-prompt',
+      durationMs,
+    })
+    localStorage.setItem('fuelpulse_installed_version', APP_VERSION)
     if (waitingWorkerRef.current) {
       waitingWorkerRef.current.postMessage({ type: 'SKIP_WAITING' })
     }

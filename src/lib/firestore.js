@@ -57,8 +57,44 @@ export const setLocalCollection = (userId, colName, items) => {
 }
 
 /**
+ * Removes undefined / NaN values recursively so Firestore setDoc/addDoc never throws
+ * "Unsupported field value: undefined".
+ */
+const stripUndefined = (val) => {
+  if (val === undefined) return undefined
+  if (val === null || typeof val !== 'object') {
+    return typeof val === 'number' && Number.isNaN(val) ? 0 : val
+  }
+  if (val instanceof Date || typeof val?.toDate === 'function' || val?._methodName) {
+    return val
+  }
+  if (Array.isArray(val)) {
+    return val.map(stripUndefined).filter((v) => v !== undefined)
+  }
+  const clean = {}
+  Object.entries(val).forEach(([k, v]) => {
+    if (k === '_pendingSync' || v === undefined) return
+    const next = stripUndefined(v)
+    if (next !== undefined) clean[k] = next
+  })
+  return clean
+}
+
+const mergeUniqueById = (primary = [], secondary = []) => {
+  const map = new Map()
+  ;(primary || []).forEach((item) => {
+    if (item?.id) map.set(item.id, item)
+  })
+  ;(secondary || []).forEach((item) => {
+    if (item?.id && !map.has(item.id)) map.set(item.id, item)
+  })
+  return Array.from(map.values())
+}
+
+/**
  * Shared instant-cache + live Firestore subscription helper.
  * Emits cached data immediately on mount so tab switches take 0ms and never get stuck spinning.
+ * Preserves offline _pendingSync items until they finish uploading to Firestore.
  */
 const subscribeFirestoreCollection = ({
   userId,
@@ -97,7 +133,20 @@ const subscribeFirestoreCollection = ({
           receivedSnapshot = true
           clearTimeout(safetyTimer)
           const rawDocs = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-          const allList = sortField ? sortDescByField(rawDocs, sortField) : rawDocs
+          const pendingLocal = getLocalCollection(userId, colName).filter(
+            (item) => item?._pendingSync && !rawDocs.some((r) => r.id === item.id)
+          )
+          // Automatically retry uploading any pending offline items to Cloud Firestore
+          pendingLocal.forEach((item) => {
+            setDoc(
+              doc(db, 'users', userId, colName, item.id),
+              stripUndefined({ ...item, updatedAt: serverTimestamp() }),
+              { merge: true }
+            ).catch(() => {})
+          })
+
+          const combined = [...pendingLocal, ...rawDocs]
+          const allList = sortField ? sortDescByField(combined, sortField) : combined
           setLocalCollection(userId, colName, allList)
           callback(applyTransform(allList))
         },
@@ -167,11 +216,11 @@ export const createProfile = async (userId, data) => {
       const ref = doc(db, 'users', userId)
       await setDoc(
         ref,
-        {
+        stripUndefined({
           ...data,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        },
+        }),
         { merge: true }
       )
       return
@@ -215,10 +264,10 @@ export const updateProfile = async (userId, data) => {
       const ref = doc(db, 'users', userId)
       await setDoc(
         ref,
-        {
+        stripUndefined({
           ...data,
           updatedAt: serverTimestamp(),
-        },
+        }),
         { merge: true }
       )
       return
@@ -264,7 +313,7 @@ export const updatePreferences = async (userId, data) => {
   if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'meta', 'preferences')
-      await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true })
+      await setDoc(ref, stripUndefined({ ...data, updatedAt: serverTimestamp() }), { merge: true })
       return
     } catch (err) {
       console.warn('Firestore fallback on updatePreferences:', err)
@@ -343,12 +392,18 @@ export const addVehicle = async (userId, vehicleData, options = {}) => {
         return vehicleData.id
       }
       const colRef = collection(db, 'users', userId, 'vehicles')
-      const docRef = await addDoc(colRef, {
+      const docRef = await addDoc(colRef, stripUndefined({
         ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      })
-      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+      }))
+      if (!options?.skipUsageTracking) {
+        trackUsageEvent(userId, 'details_added', {
+          collection: 'vehicles',
+          itemId: docRef.id,
+          summary: `Added vehicle: ${payload.name} (${payload.regNumber})`,
+        })
+      }
       return docRef.id
     } catch (err) {
       console.warn('Firestore addVehicle fallback:', err)
@@ -358,14 +413,20 @@ export const addVehicle = async (userId, vehicleData, options = {}) => {
   const list = getLocalCollection(userId, 'vehicles')
   const newId = vehicleData.id || 'veh_' + Date.now() + Math.random().toString(36).substring(2, 6)
   const existingIdx = list.findIndex((v) => v.id === newId)
-  const newVeh = { id: newId, ...payload, createdAt: vehicleData.createdAt || new Date().toISOString() }
+  const newVeh = { id: newId, ...payload, _pendingSync: true, createdAt: vehicleData.createdAt || new Date().toISOString() }
   if (existingIdx >= 0) {
     const updated = [...list]
     updated[existingIdx] = { ...updated[existingIdx], ...newVeh }
     setLocalCollection(userId, 'vehicles', updated)
   } else {
     setLocalCollection(userId, 'vehicles', [newVeh, ...list])
-    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+    if (!options?.skipUsageTracking) {
+      trackUsageEvent(userId, 'details_added', {
+        collection: 'vehicles',
+        itemId: newId,
+        summary: `Added vehicle: ${payload.name} (${payload.regNumber})`,
+      })
+    }
   }
   return newId
 }
@@ -398,7 +459,11 @@ export const updateVehicle = async (userId, vehicleId, vehicleData) => {
 }
 
 export const deleteVehicle = async (userId, vehicleId) => {
-  trackUsageEvent(userId, 'details_deleted')
+  trackUsageEvent(userId, 'details_deleted', {
+    collection: 'vehicles',
+    itemId: vehicleId,
+    summary: `Deleted vehicle (${vehicleId})`,
+  })
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -484,12 +549,22 @@ export const addFuelEntry = async (userId, entryData, options = {}) => {
         return entryData.id
       }
       const colRef = collection(db, 'users', userId, 'fuel_entries')
-      const docRef = await addDoc(colRef, {
+      const docRef = await addDoc(colRef, stripUndefined({
         ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      })
-      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+      }))
+      if (!options?.skipUsageTracking) {
+        trackUsageEvent(userId, 'details_added', {
+          collection: 'fuel_entries',
+          itemId: docRef.id,
+          vehicleId: payload.vehicleId,
+          summary:
+            payload.entryMode === 'no_refuel'
+              ? `Logged Ride Without Refuel (+${payload.distance || 0} km @ Odo ${payload.odometer} km)`
+              : `Added Fuel Refill: Rs.${payload.amountPaid} (${payload.quantity}L @ Odo ${payload.odometer} km)`,
+        })
+      }
       return docRef.id
     } catch (err) {
       console.warn('Firestore addFuelEntry fallback:', err)
@@ -499,32 +574,48 @@ export const addFuelEntry = async (userId, entryData, options = {}) => {
   const list = getLocalCollection(userId, 'fuel_entries')
   const newId = entryData.id || 'fuel_' + Date.now() + Math.random().toString(36).substring(2, 6)
   const existingIdx = list.findIndex((e) => e.id === newId)
-  const newEntry = { id: newId, ...payload, createdAt: entryData.createdAt || new Date().toISOString() }
+  const newEntry = { id: newId, ...payload, _pendingSync: true, createdAt: entryData.createdAt || new Date().toISOString() }
   if (existingIdx >= 0) {
     const updated = [...list]
     updated[existingIdx] = { ...updated[existingIdx], ...newEntry }
     setLocalCollection(userId, 'fuel_entries', sortDescByField(updated, 'date'))
   } else {
     setLocalCollection(userId, 'fuel_entries', sortDescByField([newEntry, ...list], 'date'))
-    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+    if (!options?.skipUsageTracking) {
+      trackUsageEvent(userId, 'details_added', {
+        collection: 'fuel_entries',
+        itemId: newId,
+        vehicleId: payload.vehicleId,
+        summary:
+          payload.entryMode === 'no_refuel'
+            ? `Logged Ride Without Refuel (+${payload.distance || 0} km @ Odo ${payload.odometer} km)`
+            : `Added Fuel Refill: Rs.${payload.amountPaid} (${payload.quantity}L @ Odo ${payload.odometer} km)`,
+      })
+    }
   }
   return newId
 }
 
 export const updateFuelEntry = async (userId, entryId, entryData) => {
-  const payload = {
+  const payload = stripUndefined({
     ...entryData,
     quantity: Number(entryData.quantity),
     amountPaid: Number(entryData.amountPaid),
     pricePerUnit: Number(entryData.pricePerUnit),
     odometer: Number(entryData.odometer),
-  }
+  })
 
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
       const ref = doc(db, 'users', userId, 'fuel_entries', entryId)
       await setDoc(ref, { ...payload, updatedAt: serverTimestamp() }, { merge: true })
+      trackUsageEvent(userId, 'details_updated', {
+        collection: 'fuel_entries',
+        itemId: entryId,
+        vehicleId: payload.vehicleId,
+        summary: `Updated Fuel Entry: Rs.${payload.amountPaid} (${payload.quantity}L @ Odo ${payload.odometer} km)`,
+      })
       return
     } catch (err) {
       console.warn('Firestore updateFuelEntry fallback:', err)
@@ -533,13 +624,23 @@ export const updateFuelEntry = async (userId, entryId, entryData) => {
 
   const list = getLocalCollection(userId, 'fuel_entries')
   const updated = list.map((e) =>
-    e.id === entryId ? { ...e, ...payload, updatedAt: new Date().toISOString() } : e
+    e.id === entryId ? { ...e, ...payload, _pendingSync: true, updatedAt: new Date().toISOString() } : e
   )
   setLocalCollection(userId, 'fuel_entries', updated)
+  trackUsageEvent(userId, 'details_updated', {
+    collection: 'fuel_entries',
+    itemId: entryId,
+    vehicleId: payload.vehicleId,
+    summary: `Updated Fuel Entry: Rs.${payload.amountPaid} (${payload.quantity}L @ Odo ${payload.odometer} km)`,
+  })
 }
 
 export const deleteFuelEntry = async (userId, entryId) => {
-  trackUsageEvent(userId, 'details_deleted')
+  trackUsageEvent(userId, 'details_deleted', {
+    collection: 'fuel_entries',
+    itemId: entryId,
+    summary: `Deleted fuel entry (${entryId})`,
+  })
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -627,12 +728,19 @@ export const addTrip = async (userId, tripData, options = {}) => {
         return tripData.id
       }
       const colRef = collection(db, 'users', userId, 'trips')
-      const docRef = await addDoc(colRef, {
+      const docRef = await addDoc(colRef, stripUndefined({
         ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      })
-      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+      }))
+      if (!options?.skipUsageTracking) {
+        trackUsageEvent(userId, 'details_added', {
+          collection: 'trips',
+          itemId: docRef.id,
+          vehicleId: payload.vehicleId,
+          summary: `Logged Trip: ${payload.startLocation || 'Start'} -> ${payload.destination || 'End'} (+${payload.distance} km)`,
+        })
+      }
       return docRef.id
     } catch (err) {
       console.warn('Firestore addTrip fallback:', err)
@@ -642,14 +750,21 @@ export const addTrip = async (userId, tripData, options = {}) => {
   const list = getLocalCollection(userId, 'trips')
   const newId = tripData.id || 'trip_' + Date.now() + Math.random().toString(36).substring(2, 6)
   const existingIdx = list.findIndex((t) => t.id === newId)
-  const newTrip = { id: newId, ...payload, createdAt: tripData.createdAt || new Date().toISOString() }
+  const newTrip = { id: newId, ...payload, _pendingSync: true, createdAt: tripData.createdAt || new Date().toISOString() }
   if (existingIdx >= 0) {
     const updated = [...list]
     updated[existingIdx] = { ...updated[existingIdx], ...newTrip }
     setLocalCollection(userId, 'trips', updated)
   } else {
     setLocalCollection(userId, 'trips', [newTrip, ...list])
-    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+    if (!options?.skipUsageTracking) {
+      trackUsageEvent(userId, 'details_added', {
+        collection: 'trips',
+        itemId: newId,
+        vehicleId: payload.vehicleId,
+        summary: `Logged Trip: ${payload.startLocation || 'Start'} -> ${payload.destination || 'End'} (+${payload.distance} km)`,
+      })
+    }
   }
   return newId
 }
@@ -685,7 +800,11 @@ export const updateTrip = async (userId, tripId, tripData) => {
 }
 
 export const deleteTrip = async (userId, tripId) => {
-  trackUsageEvent(userId, 'details_deleted')
+  trackUsageEvent(userId, 'details_deleted', {
+    collection: 'trips',
+    itemId: tripId,
+    summary: `Deleted trip (${tripId})`,
+  })
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -776,12 +895,19 @@ export const addServiceRecord = async (userId, serviceData, options = {}) => {
         return serviceData.id
       }
       const colRef = collection(db, 'users', userId, 'service_records')
-      const docRef = await addDoc(colRef, {
+      const docRef = await addDoc(colRef, stripUndefined({
         ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      })
-      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+      }))
+      if (!options?.skipUsageTracking) {
+        trackUsageEvent(userId, 'details_added', {
+          collection: 'service_records',
+          itemId: docRef.id,
+          vehicleId: payload.vehicleId,
+          summary: `Logged Service: ${payload.serviceType || 'Service'} (Rs.${payload.cost} @ Odo ${payload.odometer} km)`,
+        })
+      }
       return docRef.id
     } catch (err) {
       console.warn('Firestore addServiceRecord fallback:', err)
@@ -791,14 +917,21 @@ export const addServiceRecord = async (userId, serviceData, options = {}) => {
   const list = getLocalCollection(userId, 'service_records')
   const newId = serviceData.id || 'srv_' + Date.now() + Math.random().toString(36).substring(2, 6)
   const existingIdx = list.findIndex((r) => r.id === newId)
-  const newRec = { id: newId, ...payload, createdAt: serviceData.createdAt || new Date().toISOString() }
+  const newRec = { id: newId, ...payload, _pendingSync: true, createdAt: serviceData.createdAt || new Date().toISOString() }
   if (existingIdx >= 0) {
     const updated = [...list]
     updated[existingIdx] = { ...updated[existingIdx], ...newRec }
     setLocalCollection(userId, 'service_records', updated)
   } else {
     setLocalCollection(userId, 'service_records', [newRec, ...list])
-    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+    if (!options?.skipUsageTracking) {
+      trackUsageEvent(userId, 'details_added', {
+        collection: 'service_records',
+        itemId: newId,
+        vehicleId: payload.vehicleId,
+        summary: `Logged Service: ${payload.serviceType || 'Service'} (Rs.${payload.cost} @ Odo ${payload.odometer} km)`,
+      })
+    }
   }
   return newId
 }
@@ -831,7 +964,11 @@ export const updateServiceRecord = async (userId, recordId, serviceData) => {
 }
 
 export const deleteServiceRecord = async (userId, recordId) => {
-  trackUsageEvent(userId, 'details_deleted')
+  trackUsageEvent(userId, 'details_deleted', {
+    collection: 'service_records',
+    itemId: recordId,
+    summary: `Deleted service record (${recordId})`,
+  })
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -896,12 +1033,18 @@ export const addFuelStation = async (userId, stationData, options = {}) => {
         return stationData.id
       }
       const colRef = collection(db, 'users', userId, 'fuel_stations')
-      const docRef = await addDoc(colRef, {
+      const docRef = await addDoc(colRef, stripUndefined({
         ...stationData,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      })
-      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+      }))
+      if (!options?.skipUsageTracking) {
+        trackUsageEvent(userId, 'details_added', {
+          collection: 'fuel_stations',
+          itemId: docRef.id,
+          summary: `Added Station: ${stationData.name || 'Station'} (${stationData.brand || ''})`,
+        })
+      }
       return docRef.id
     } catch (err) {
       console.warn('Firestore addFuelStation fallback:', err)
@@ -912,14 +1055,20 @@ export const addFuelStation = async (userId, stationData, options = {}) => {
   const baseList = list.length ? list : DEFAULT_STATIONS
   const newId = stationData.id || 'stn_' + Date.now() + Math.random().toString(36).substring(2, 6)
   const existingIdx = baseList.findIndex((s) => s.id === newId)
-  const newStn = { id: newId, ...stationData, createdAt: stationData.createdAt || new Date().toISOString() }
+  const newStn = { id: newId, ...stationData, _pendingSync: true, createdAt: stationData.createdAt || new Date().toISOString() }
   if (existingIdx >= 0) {
     const updated = [...baseList]
     updated[existingIdx] = { ...updated[existingIdx], ...newStn }
     setLocalCollection(userId, 'fuel_stations', updated)
   } else {
     setLocalCollection(userId, 'fuel_stations', [newStn, ...baseList])
-    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
+    if (!options?.skipUsageTracking) {
+      trackUsageEvent(userId, 'details_added', {
+        collection: 'fuel_stations',
+        itemId: newId,
+        summary: `Added Station: ${stationData.name || 'Station'} (${stationData.brand || ''})`,
+      })
+    }
   }
   return newId
 }
@@ -945,7 +1094,11 @@ export const updateFuelStation = async (userId, stationId, stationData) => {
 }
 
 export const deleteFuelStation = async (userId, stationId) => {
-  trackUsageEvent(userId, 'details_deleted')
+  trackUsageEvent(userId, 'details_deleted', {
+    collection: 'fuel_stations',
+    itemId: stationId,
+    summary: `Deleted fuel station (${stationId})`,
+  })
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -970,65 +1123,31 @@ export const migrateLocalDataToCloud = async (cloudUserId, sourceLocalUids = [])
   const db = getDbInstance()
   if (!isCloudReady() || !db || !cloudUserId) return { migratedCount: 0 }
 
-  // Also check cloudUserId's own local cache in case user saved offline while signed in
   const uidsToScan = Array.from(new Set([...sourceLocalUids, cloudUserId].filter(Boolean)))
   let migratedCount = 0
 
+  const uploadBatch = async (colName, items) => {
+    for (const item of items) {
+      if (!item?.id) continue
+      try {
+        await setDoc(
+          doc(db, 'users', cloudUserId, colName, item.id),
+          stripUndefined({ ...item, updatedAt: serverTimestamp() }),
+          { merge: true }
+        )
+        migratedCount++
+      } catch (err) {
+        console.warn(`Migration warning (${colName}/${item.id}):`, err)
+      }
+    }
+  }
+
   for (const srcUid of uidsToScan) {
-    const vehicles = getLocalCollection(srcUid, 'vehicles')
-    for (const v of vehicles) {
-      if (!v?.id) continue
-      await setDoc(
-        doc(db, 'users', cloudUserId, 'vehicles', v.id),
-        { ...v, updatedAt: serverTimestamp() },
-        { merge: true }
-      )
-      migratedCount++
-    }
-
-    const fuelEntries = getLocalCollection(srcUid, 'fuel_entries')
-    for (const e of fuelEntries) {
-      if (!e?.id) continue
-      await setDoc(
-        doc(db, 'users', cloudUserId, 'fuel_entries', e.id),
-        { ...e, updatedAt: serverTimestamp() },
-        { merge: true }
-      )
-      migratedCount++
-    }
-
-    const trips = getLocalCollection(srcUid, 'trips')
-    for (const t of trips) {
-      if (!t?.id) continue
-      await setDoc(
-        doc(db, 'users', cloudUserId, 'trips', t.id),
-        { ...t, updatedAt: serverTimestamp() },
-        { merge: true }
-      )
-      migratedCount++
-    }
-
-    const services = getLocalCollection(srcUid, 'service_records')
-    for (const s of services) {
-      if (!s?.id) continue
-      await setDoc(
-        doc(db, 'users', cloudUserId, 'service_records', s.id),
-        { ...s, updatedAt: serverTimestamp() },
-        { merge: true }
-      )
-      migratedCount++
-    }
-
-    const stations = getLocalCollection(srcUid, 'fuel_stations')
-    for (const st of stations) {
-      if (!st?.id) continue
-      await setDoc(
-        doc(db, 'users', cloudUserId, 'fuel_stations', st.id),
-        { ...st, updatedAt: serverTimestamp() },
-        { merge: true }
-      )
-      migratedCount++
-    }
+    await uploadBatch('vehicles', getLocalCollection(srcUid, 'vehicles'))
+    await uploadBatch('fuel_entries', getLocalCollection(srcUid, 'fuel_entries'))
+    await uploadBatch('trips', getLocalCollection(srcUid, 'trips'))
+    await uploadBatch('service_records', getLocalCollection(srcUid, 'service_records'))
+    await uploadBatch('fuel_stations', getLocalCollection(srcUid, 'fuel_stations'))
   }
 
   return { migratedCount }
@@ -1119,14 +1238,15 @@ export const isAdminUser = (user) =>
   String(user?.email || '').trim().toLowerCase() === ADMIN_EMAIL
 
 /**
- * Background telemetry tracker for per-user usage stats (appOpens, detailsAdded, detailsDeleted).
- * Automatically updates both local cache and Cloud Firestore without blocking UI.
+ * Background telemetry + audit log tracker for per-user usage stats
+ * (appOpens, detailsAdded, detailsDeleted, activity_logs).
  */
 export const trackUsageEvent = (userId, eventType, extraMeta = {}) => {
   if (!userId) return
   if (extraMeta?.email && isAdminUser({ email: extraMeta.email })) return
 
   const nowIso = new Date().toISOString()
+  const { summary, collection: colName, itemId, vehicleId, ...profileFields } = extraMeta || {}
 
   try {
     const profileKey = `fuelpulse_${userId}_profile`
@@ -1136,30 +1256,141 @@ export const trackUsageEvent = (userId, eventType, extraMeta = {}) => {
 
     const updated = {
       ...existing,
-      ...extraMeta,
+      ...profileFields,
       appOpens: Number(existing.appOpens || 0) + (eventType === 'app_open' ? 1 : 0),
       detailsAdded: Number(existing.detailsAdded || 0) + (eventType === 'details_added' ? 1 : 0),
       detailsDeleted: Number(existing.detailsDeleted || 0) + (eventType === 'details_deleted' ? 1 : 0),
       lastActiveAt: nowIso,
     }
     localStorage.setItem(profileKey, JSON.stringify(updated))
+
+    if (summary || colName) {
+      const logKey = `fuelpulse_${userId}_activity_logs`
+      const prevLogs = (() => {
+        try {
+          const r = localStorage.getItem(logKey)
+          return r ? JSON.parse(r) : []
+        } catch {
+          return []
+        }
+      })()
+      const logEntry = {
+        id: 'act_' + Date.now() + Math.random().toString(36).slice(2, 6),
+        eventType,
+        collection: colName || 'app',
+        itemId: itemId || '',
+        vehicleId: vehicleId || '',
+        summary: summary || eventType,
+        timestampIso: nowIso,
+      }
+      localStorage.setItem(logKey, JSON.stringify([logEntry, ...prevLogs].slice(0, 120)))
+    }
   } catch {
     // ignore storage errors
   }
 
   const db = getDbInstance()
   if (isCloudReady() && db) {
-    const cloudUpdate = {
-      ...extraMeta,
+    const cloudUpdate = stripUndefined({
+      ...profileFields,
       lastActiveAt: nowIso,
       updatedAt: serverTimestamp(),
-    }
+    })
     if (eventType === 'app_open') cloudUpdate.appOpens = increment(1)
     if (eventType === 'details_added') cloudUpdate.detailsAdded = increment(1)
     if (eventType === 'details_deleted') cloudUpdate.detailsDeleted = increment(1)
 
     setDoc(doc(db, 'users', userId), cloudUpdate, { merge: true }).catch(() => {})
+
+    if (summary || colName) {
+      addDoc(
+        collection(db, 'users', userId, 'activity_logs'),
+        stripUndefined({
+          eventType,
+          collection: colName || 'app',
+          itemId: itemId || '',
+          vehicleId: vehicleId || '',
+          summary: summary || eventType,
+          timestampIso: nowIso,
+          createdAt: serverTimestamp(),
+        })
+      ).catch(() => {})
+    }
   }
+}
+
+/**
+ * Records an OTA update timing & counter event globally and per-user.
+ */
+export const recordOtaUpdateEvent = ({
+  userId = null,
+  userEmail = '',
+  displayName = '',
+  fromVersion = 'initial',
+  toVersion = '',
+  trigger = 'auto-sw',
+  durationMs = 0,
+}) => {
+  const nowIso = new Date().toISOString()
+  const eventRecord = {
+    id: 'ota_' + Date.now() + Math.random().toString(36).slice(2, 6),
+    userId: userId || 'anonymous',
+    userEmail: userEmail || 'anonymous',
+    displayName: displayName || (userEmail ? userEmail.split('@')[0] : 'Rider'),
+    fromVersion,
+    toVersion,
+    trigger,
+    durationMs: Number(durationMs || 0),
+    appliedAt: nowIso,
+  }
+
+  try {
+    const raw = localStorage.getItem('fuelpulse_ota_logs')
+    const prev = raw ? JSON.parse(raw) : []
+    localStorage.setItem('fuelpulse_ota_logs', JSON.stringify([eventRecord, ...prev].slice(0, 100)))
+  } catch {
+    // ignore storage errors
+  }
+
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
+    setDoc(
+      doc(db, 'app_telemetry', 'ota_summary'),
+      stripUndefined({
+        otaUpdateCount: increment(1),
+        lastOtaUpdateAt: nowIso,
+        lastVersion: toVersion,
+        lastTrigger: trigger,
+        lastDurationMs: Number(durationMs || 0),
+        lastUserEmail: userEmail || 'anonymous',
+        updatedAt: serverTimestamp(),
+      }),
+      { merge: true }
+    ).catch(() => {})
+
+    addDoc(
+      collection(db, 'app_telemetry', 'ota_summary', 'events'),
+      stripUndefined({
+        ...eventRecord,
+        createdAt: serverTimestamp(),
+      })
+    ).catch(() => {})
+
+    if (userId) {
+      setDoc(
+        doc(db, 'users', userId),
+        stripUndefined({
+          otaUpdateCount: increment(1),
+          lastOtaUpdateAt: nowIso,
+          lastAppVersion: toVersion,
+          updatedAt: serverTimestamp(),
+        }),
+        { merge: true }
+      ).catch(() => {})
+    }
+  }
+
+  return eventRecord
 }
 
 const fetchUserSubCollectionsCloud = async (db, uid) => {
@@ -1174,33 +1405,38 @@ const fetchUserSubCollectionsCloud = async (db, uid) => {
 
   const readPrefs = async () => {
     try {
-      const pSnap = await getDoc(doc(db, 'users', uid, 'preferences', 'app'))
-      return pSnap.exists() ? pSnap.data() : null
+      const pSnap = await getDoc(doc(db, 'users', uid, 'meta', 'preferences'))
+      if (pSnap.exists()) return pSnap.data()
+      const legacySnap = await getDoc(doc(db, 'users', uid, 'preferences', 'app'))
+      return legacySnap.exists() ? legacySnap.data() : null
     } catch {
       return null
     }
   }
 
-  const [vehicles, fuelEntries, trips, serviceRecords, fuelStations, preferences] = await Promise.all([
-    readCol('vehicles'),
-    readCol('fuel_entries'),
-    readCol('trips'),
-    readCol('service_records'),
-    readCol('fuel_stations'),
-    readPrefs(),
-  ])
+  const [vehicles, fuelEntries, trips, serviceRecords, fuelStations, activityLogs, preferences] =
+    await Promise.all([
+      readCol('vehicles'),
+      readCol('fuel_entries'),
+      readCol('trips'),
+      readCol('service_records'),
+      readCol('fuel_stations'),
+      readCol('activity_logs'),
+      readPrefs(),
+    ])
 
-  return { vehicles, fuelEntries, trips, serviceRecords, fuelStations, preferences }
+  return { vehicles, fuelEntries, trips, serviceRecords, fuelStations, activityLogs, preferences }
 }
 
 /**
- * Admin Database Inspector: collects EVERY user's sorted folder (alphabetical by username)
- * along with app usage telemetry (appOpens, detailsAdded, detailsDeleted, lastActiveAt)
- * and complete subcollections (vehicles, fuelEntries, trips, serviceRecords, fuelStations, preferences).
+ * Admin Database Inspector: collects EVERY user's sorted folder (alphabetical by username),
+ * full A-to-Z vehicles/entries/trips/services/stations/activity logs, plus OTA update timing & counts.
  */
 export const getAdminDatabaseOverview = async () => {
   let cloudUsers = []
   let cloudUsersError = null
+  let otaSummary = { otaUpdateCount: 0, lastOtaUpdateAt: null, lastVersion: null, lastDurationMs: 0 }
+  let otaEvents = []
   const folderMap = new Map()
 
   const readJson = (key, fallback = []) => {
@@ -1215,12 +1451,21 @@ export const getAdminDatabaseOverview = async () => {
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
-      const usersSnap = await getDocs(collection(db, 'users'))
-      cloudUsers = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      const [usersSnap, otaSummarySnap, otaEventsSnap] = await Promise.all([
+        getDocs(collection(db, 'users')),
+        getDoc(doc(db, 'app_telemetry', 'ota_summary')).catch(() => null),
+        getDocs(collection(db, 'app_telemetry', 'ota_summary', 'events')).catch(() => null),
+      ])
 
-      const nonAdminCloudUsers = cloudUsers.filter(
-        (u) => !isAdminUser({ email: u.email })
-      )
+      if (otaSummarySnap?.exists?.()) {
+        otaSummary = { ...otaSummary, ...otaSummarySnap.data() }
+      }
+      if (otaEventsSnap?.docs) {
+        otaEvents = otaEventsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      }
+
+      cloudUsers = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      const nonAdminCloudUsers = cloudUsers.filter((u) => !isAdminUser({ email: u.email }))
 
       const folderResults = await Promise.all(
         nonAdminCloudUsers.map(async (u) => {
@@ -1235,6 +1480,9 @@ export const getAdminDatabaseOverview = async () => {
             appOpens: Number(u.appOpens || 0),
             detailsAdded: Number(u.detailsAdded || 0),
             detailsDeleted: Number(u.detailsDeleted || 0),
+            otaUpdateCount: Number(u.otaUpdateCount || 0),
+            lastOtaUpdateAt: u.lastOtaUpdateAt || null,
+            lastAppVersion: u.lastAppVersion || null,
             lastActiveAt: u.lastActiveAt || u.updatedAt || u.createdAt || null,
             createdAt: u.createdAt || null,
             isVerified: Boolean(u.isVerified),
@@ -1251,19 +1499,13 @@ export const getAdminDatabaseOverview = async () => {
     }
   }
 
-  // Merge any local cached users not present in Cloud Firestore
+  // Merge local accounts not in Cloud Firestore
   const localAccountsMap = readJson('fuelpulse_local_accounts', {})
   const localAccounts = Object.values(localAccountsMap)
   localAccounts.forEach((acc) => {
     const uid = acc?.uid
     if (!uid || isAdminUser({ email: acc.email }) || folderMap.has(uid)) return
     const localProf = readJson(`fuelpulse_${uid}_profile`, {})
-    const vehicles = readJson(`fuelpulse_${uid}_vehicles`, [])
-    const fuelEntries = readJson(`fuelpulse_${uid}_fuel_entries`, [])
-    const trips = readJson(`fuelpulse_${uid}_trips`, [])
-    const serviceRecords = readJson(`fuelpulse_${uid}_service_records`, [])
-    const fuelStations = readJson(`fuelpulse_${uid}_fuel_stations`, [])
-    const preferences = readJson(`fuelpulse_${uid}_preferences`, null)
     const rawName = localProf.displayName || acc.displayName || acc.email?.split('@')[0] || uid
 
     folderMap.set(uid, {
@@ -1275,19 +1517,23 @@ export const getAdminDatabaseOverview = async () => {
       appOpens: Number(localProf.appOpens || 0),
       detailsAdded: Number(localProf.detailsAdded || 0),
       detailsDeleted: Number(localProf.detailsDeleted || 0),
+      otaUpdateCount: Number(localProf.otaUpdateCount || 0),
+      lastOtaUpdateAt: localProf.lastOtaUpdateAt || null,
+      lastAppVersion: localProf.lastAppVersion || null,
       lastActiveAt: localProf.lastActiveAt || acc.createdAt || null,
       createdAt: acc.createdAt || null,
       isVerified: true,
-      vehicles,
-      fuelEntries,
-      trips,
-      serviceRecords,
-      fuelStations,
-      preferences,
+      vehicles: readJson(`fuelpulse_${uid}_vehicles`, []),
+      fuelEntries: readJson(`fuelpulse_${uid}_fuel_entries`, []),
+      trips: readJson(`fuelpulse_${uid}_trips`, []),
+      serviceRecords: readJson(`fuelpulse_${uid}_service_records`, []),
+      fuelStations: readJson(`fuelpulse_${uid}_fuel_stations`, []),
+      activityLogs: readJson(`fuelpulse_${uid}_activity_logs`, []),
+      preferences: readJson(`fuelpulse_${uid}_prefs`, null) || readJson(`fuelpulse_${uid}_preferences`, null),
     })
   })
 
-  // Also scan any fuelpulse_*_profile keys in localStorage for cloud accounts when Firestore rules block cross-user reads
+  // Also merge local device caches even for Cloud accounts (surfaces any unsynced device entries immediately)
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)
@@ -1297,23 +1543,39 @@ export const getAdminDatabaseOverview = async () => {
       const prof = readJson(key, {})
       if (isAdminUser(prof)) continue
 
+      const localVehicles = readJson(`fuelpulse_${uid}_vehicles`, [])
+      const localFuel = readJson(`fuelpulse_${uid}_fuel_entries`, [])
+      const localTrips = readJson(`fuelpulse_${uid}_trips`, [])
+      const localService = readJson(`fuelpulse_${uid}_service_records`, [])
+      const localStations = readJson(`fuelpulse_${uid}_fuel_stations`, [])
+      const localActivity = readJson(`fuelpulse_${uid}_activity_logs`, [])
+      const localPrefs = readJson(`fuelpulse_${uid}_prefs`, null) || readJson(`fuelpulse_${uid}_preferences`, null)
+
       const existing = folderMap.get(uid)
       if (existing) {
         existing.appOpens = Math.max(existing.appOpens, Number(prof.appOpens || 0))
         existing.detailsAdded = Math.max(existing.detailsAdded, Number(prof.detailsAdded || 0))
         existing.detailsDeleted = Math.max(existing.detailsDeleted, Number(prof.detailsDeleted || 0))
+        existing.otaUpdateCount = Math.max(existing.otaUpdateCount || 0, Number(prof.otaUpdateCount || 0))
+        if (!existing.lastOtaUpdateAt && prof.lastOtaUpdateAt) existing.lastOtaUpdateAt = prof.lastOtaUpdateAt
         if (!existing.lastActiveAt && prof.lastActiveAt) existing.lastActiveAt = prof.lastActiveAt
+
+        const hadLocalOnly =
+          localFuel.some((l) => !existing.fuelEntries?.some((c) => c.id === l.id)) ||
+          localVehicles.some((l) => !existing.vehicles?.some((c) => c.id === l.id))
+
+        existing.vehicles = mergeUniqueById(existing.vehicles, localVehicles)
+        existing.fuelEntries = mergeUniqueById(existing.fuelEntries, localFuel)
+        existing.trips = mergeUniqueById(existing.trips, localTrips)
+        existing.serviceRecords = mergeUniqueById(existing.serviceRecords, localService)
+        existing.fuelStations = mergeUniqueById(existing.fuelStations, localStations)
+        existing.activityLogs = mergeUniqueById(existing.activityLogs, localActivity)
+        if (!existing.preferences && localPrefs) existing.preferences = localPrefs
+        if (hadLocalOnly) existing.source = 'Cloud + Device Cache'
         continue
       }
 
-      const vehicles = readJson(`fuelpulse_${uid}_vehicles`, [])
-      const fuelEntries = readJson(`fuelpulse_${uid}_fuel_entries`, [])
-      const trips = readJson(`fuelpulse_${uid}_trips`, [])
-      const serviceRecords = readJson(`fuelpulse_${uid}_service_records`, [])
-      const fuelStations = readJson(`fuelpulse_${uid}_fuel_stations`, [])
-      const preferences = readJson(`fuelpulse_${uid}_preferences`, null)
       const rawName = prof.displayName || (prof.email ? prof.email.split('@')[0] : '') || uid
-
       folderMap.set(uid, {
         uid,
         username: rawName,
@@ -1323,26 +1585,43 @@ export const getAdminDatabaseOverview = async () => {
         appOpens: Number(prof.appOpens || 0),
         detailsAdded: Number(prof.detailsAdded || 0),
         detailsDeleted: Number(prof.detailsDeleted || 0),
+        otaUpdateCount: Number(prof.otaUpdateCount || 0),
+        lastOtaUpdateAt: prof.lastOtaUpdateAt || null,
+        lastAppVersion: prof.lastAppVersion || null,
         lastActiveAt: prof.lastActiveAt || prof.updatedAt || null,
         createdAt: prof.createdAt || null,
         isVerified: Boolean(prof.isVerified),
-        vehicles,
-        fuelEntries,
-        trips,
-        serviceRecords,
-        fuelStations,
-        preferences,
+        vehicles: localVehicles,
+        fuelEntries: localFuel,
+        trips: localTrips,
+        serviceRecords: localService,
+        fuelStations: localStations,
+        activityLogs: localActivity,
+        preferences: localPrefs,
       })
     }
   } catch {
     // ignore storage iteration failure
   }
 
-  // Sort all user folders alphabetically by username / email
-  const userFolders = Array.from(folderMap.values()).sort((a, b) =>
-    String(a.username || a.email || '').localeCompare(String(b.username || b.email || ''), undefined, {
-      sensitivity: 'base',
-    })
+  // Sort user folders alphabetically, and sort sub-items chronologically inside each folder
+  const userFolders = Array.from(folderMap.values())
+    .map((folder) => ({
+      ...folder,
+      fuelEntries: sortDescByField(folder.fuelEntries || [], 'date'),
+      trips: sortDescByField(folder.trips || [], 'date'),
+      serviceRecords: sortDescByField(folder.serviceRecords || [], 'serviceDate'),
+      activityLogs: sortDescByField(folder.activityLogs || [], 'timestampIso'),
+    }))
+    .sort((a, b) =>
+      String(a.username || a.email || '').localeCompare(String(b.username || b.email || ''), undefined, {
+        sensitivity: 'base',
+      })
+    )
+
+  const localOtaLogs = readJson('fuelpulse_ota_logs', [])
+  const mergedOtaEvents = mergeUniqueById(otaEvents, localOtaLogs).sort(
+    (a, b) => getTimeMs(b.appliedAt || b.createdAt) - getTimeMs(a.appliedAt || a.createdAt)
   )
 
   const summary = userFolders.reduce(
@@ -1356,6 +1635,7 @@ export const getAdminDatabaseOverview = async () => {
       acc.totalTrips += folder.trips?.length || 0
       acc.totalServiceRecords += folder.serviceRecords?.length || 0
       acc.totalFuelStations += folder.fuelStations?.length || 0
+      acc.totalOtaUpdates = Math.max(acc.totalOtaUpdates, Number(otaSummary.otaUpdateCount || 0), mergedOtaEvents.length)
       return acc
     },
     {
@@ -1368,16 +1648,21 @@ export const getAdminDatabaseOverview = async () => {
       totalTrips: 0,
       totalServiceRecords: 0,
       totalFuelStations: 0,
+      totalOtaUpdates: Math.max(Number(otaSummary.otaUpdateCount || 0), mergedOtaEvents.length),
     }
   )
-
-  const sentVerificationEmails = readJson('fuelpulse_sent_verification_emails', [])
 
   return {
     cloudReady: isCloudReady(),
     cloudUsersError,
     userFolders,
     summary,
-    sentVerificationEmails,
+    otaSummary: {
+      ...otaSummary,
+      otaUpdateCount: Math.max(Number(otaSummary.otaUpdateCount || 0), mergedOtaEvents.length),
+      lastOtaUpdateAt: otaSummary.lastOtaUpdateAt || mergedOtaEvents[0]?.appliedAt || null,
+      events: mergedOtaEvents,
+    },
+    sentVerificationEmails: readJson('fuelpulse_sent_verification_emails', []),
   }
 }

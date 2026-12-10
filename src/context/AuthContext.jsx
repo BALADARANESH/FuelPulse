@@ -22,6 +22,7 @@ import {
   migrateLocalDataToCloud,
   isAdminUser,
   trackUsageEvent,
+  recordOtaUpdateEvent,
 } from '../lib/firestore'
 import { sendVerificationCodeEmail } from '../lib/emailService'
 import { validateStrongPassword } from '../lib/validation'
@@ -167,6 +168,22 @@ export const AuthProvider = ({ children }) => {
             displayName: activeUser.displayName || normalizeEmail(activeUser.email).split('@')[0],
             isVerified: true,
           })
+
+          // Automatically log OTA version upgrade timing if client jumped builds
+          const currentVer = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'latest'
+          const prevVer = localStorage.getItem('fuelpulse_installed_version')
+          if (!prevVer || prevVer !== currentVer) {
+            recordOtaUpdateEvent({
+              userId: activeUser.uid,
+              userEmail: normalizeEmail(rawEmail || activeUser.email),
+              displayName: activeUser.displayName || normalizeEmail(activeUser.email).split('@')[0],
+              fromVersion: prevVer || 'first-install',
+              toVersion: currentVer,
+              trigger: prevVer ? 'auto-sw-build' : 'initial-install',
+              durationMs: Math.round(typeof performance !== 'undefined' ? performance.now() : 0),
+            })
+            localStorage.setItem('fuelpulse_installed_version', currentVer)
+          }
         }
       }
       if (isCloudReady() && !activeUser.isLocal) {
