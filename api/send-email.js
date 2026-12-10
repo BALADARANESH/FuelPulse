@@ -46,9 +46,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { to, subject, text, webhookUrl } = req.body || {}
-    if (!to || !subject || !text) {
-      return res.status(400).json({ ok: false, error: 'Missing to, subject, or text' })
+    const { to, subject, text, html, webhookUrl } = req.body || {}
+    if (!to || !subject || (!text && !html)) {
+      return res.status(400).json({ ok: false, error: 'Missing to, subject, or message body' })
     }
 
     const customScriptUrl =
@@ -63,7 +63,7 @@ export default async function handler(req, res) {
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to, subject, text }),
+        body: JSON.stringify({ to, subject, text, ...(html ? { html } : {}) }),
       })
       const bodyStr = await resp.text().catch(() => '')
       const isHtmlError = /<!doctype|<html|<title>Error|Exception:|Sign in/i.test(bodyStr)
@@ -102,7 +102,8 @@ export default async function handler(req, res) {
           sender: { name: 'FuelPulse Alerts', email: senderEmail },
           to: [{ email: to }],
           subject,
-          textContent: text,
+          textContent: text || subject,
+          ...(html ? { htmlContent: html } : {}),
         }),
       })
       const data = await resp.json().catch(() => ({}))
@@ -131,7 +132,8 @@ export default async function handler(req, res) {
         from: fromAddress,
         to: [to],
         subject,
-        text,
+        text: text || subject,
+        ...(html ? { html } : {}),
       }),
     })
 

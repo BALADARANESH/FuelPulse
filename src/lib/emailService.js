@@ -119,8 +119,15 @@ const recordAlertSent = (userId, alertRecord) => {
   }
 }
 
+const escapeHtml = (val = '') =>
+  String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+
 /**
- * Format email subject and plain-text / HTML body
+ * Format email subject, concise plain-text fallback, and modern Coastal Pastel HTML UI template
  */
 export const formatServiceAlertEmail = ({
   vehicle,
@@ -132,52 +139,219 @@ export const formatServiceAlertEmail = ({
   user,
 }) => {
   const isOverdue = remainingKm <= 0
+  const isCritical = !isOverdue && remainingKm <= 250
+  const isApproaching = !isOverdue && remainingKm <= 500
   const absRemaining = Math.abs(remainingKm)
   const vehicleName = vehicle.name || 'Vehicle'
-  const regNumber = vehicle.regNumber || 'N/A'
+  const regNumber = (vehicle.regNumber || 'N/A').toUpperCase()
+  const vehicleType = vehicle.type || 'Automobile'
+  const fuelType = vehicle.fuelType || 'Petrol'
+  const interval = Number(vehicle.serviceIntervalKm || 3000)
+  const curOdo = Number(currentOdometer || 0)
+  const nextOdo = Number(nextServiceOdometer || 0)
   const stageTag = milestoneLabel ? `[${milestoneLabel}] ` : ''
+  const dateFormatted = dayjs().format('DD MMM YYYY · hh:mm A')
 
   const subject = isOverdue
     ? `🚨 ${stageTag}Service Alert: ${vehicleName} (${regNumber}) is ${absRemaining.toLocaleString('en-IN')} km overdue!`
-    : `⚠️ ${stageTag}Service Reminder: ${vehicleName} (${regNumber}) has only ${absRemaining.toLocaleString('en-IN')} km remaining`
+    : isApproaching
+    ? `⚠️ ${stageTag}Service Reminder: ${vehicleName} (${regNumber}) has ${absRemaining.toLocaleString('en-IN')} km remaining`
+    : `🛠️ ${stageTag}FuelPulse Status: ${vehicleName} (${regNumber}) Maintenance Summary`
 
-  const bodyText = `
-FUELPULSE – SMART VEHICLE SERVICE ALERT
-========================================
-Tagline: Smart Fuel. Smarter Journeys.
-Date: ${dayjs().format('DD MMMM YYYY, hh:mm A')}
-${milestoneLabel ? `Trigger Stage: ${milestoneLabel}\n` : ''}
-VEHICLE DETAILS:
-----------------------------------------
-Vehicle:           ${vehicleName}
-Registration No:   ${regNumber}
-Vehicle Type:      ${vehicle.type || 'Automobile'} (${vehicle.fuelType || 'Petrol'})
-Current Odometer:  ${Number(currentOdometer).toLocaleString('en-IN')} km
-Next Service Due:  ${Number(nextServiceOdometer).toLocaleString('en-IN')} km
-Service Interval:  ${Number(vehicle.serviceIntervalKm || 3000).toLocaleString('en-IN')} km
-Status:            ${isOverdue ? `OVERDUE BY ${absRemaining.toLocaleString('en-IN')} KM` : `APPROACHING (${absRemaining.toLocaleString('en-IN')} KM REMAINING)`}
+  const statusText = isOverdue
+    ? `OVERDUE BY ${absRemaining.toLocaleString('en-IN')} KM`
+    : isApproaching
+    ? `APPROACHING (${absRemaining.toLocaleString('en-IN')} KM LEFT)`
+    : `HEALTHY (${absRemaining.toLocaleString('en-IN')} KM REMAINING)`
 
-RECOMMENDED MAINTENANCE CHECKLIST:
-----------------------------------------
-[ ] Engine Oil Replacement & Level Check
-[ ] Oil Filter Replacement
-[ ] Air Filter Cleaning / Replacement
-[ ] Brake Pad Inspection & Fluid Top-up
-[ ] Chain / Belt Lubrication & Tension Adjustment
-[ ] Tyre Pressure & Tread Depth Inspection
-[ ] Battery Terminal & Voltage Check
-[ ] Coolant / Radiator Inspection (if liquid cooled)
+  const statusColors = isOverdue
+    ? { bg: '#FEE2E2', border: '#EF4444', text: '#991B1B', bar: '#EF4444', badge: milestoneLabel || 'SERVICE OVERDUE' }
+    : isCritical
+    ? { bg: '#FFEDD5', border: '#EA580C', text: '#9A3412', bar: '#EA580C', badge: milestoneLabel || 'URGENT SERVICE' }
+    : isApproaching
+    ? { bg: '#FEF3C7', border: '#D97706', text: '#92400E', bar: '#F4BAA3', badge: milestoneLabel || 'DUE SOON' }
+    : { bg: '#D1FAE5', border: '#10B981', text: '#065F46', bar: '#619DC6', badge: milestoneLabel || 'SCHEDULE HEALTHY' }
 
-ACTION REQUIRED:
-Please schedule an appointment with your authorized workshop or service center.
-Once serviced, remember to log the maintenance record in FuelPulse to reset your countdown.
+  const usedPercent = isOverdue
+    ? 100
+    : interval > 0
+    ? Math.max(4, Math.min(100, Math.round(((interval - remainingKm) / interval) * 100)))
+    : 50
 
-Safe riding & happy driving,
-FuelPulse Smart Fleet Assistant
-https://fuel-pulse-three.vercel.app
-  `.trim()
+  const checklist = [
+    { icon: '🛢️', title: 'Engine Oil & Level Check', note: 'Replace oil & inspect gaskets' },
+    { icon: '⚙️', title: 'Oil & Air Filters', note: 'Clean or replace clogged filters' },
+    { icon: '🛑', title: 'Brake Pads & Fluid', note: 'Verify bite & reservoir level' },
+    { icon: '⛓️', title: 'Chain / Belt Tension', note: 'Lubricate & adjust slack' },
+    { icon: '🛞', title: 'Tyre Pressure & Tread', note: 'Check PSI & uneven wear' },
+    { icon: '🔋', title: 'Battery & Coolant Check', note: 'Clean terminals & top up fluid' },
+  ]
 
-  return { subject, bodyText }
+  const bodyText = `${vehicleName} (${regNumber}) · ${statusText}
+Current Odometer: ${curOdo.toLocaleString('en-IN')} km
+Next Service Due: ${nextOdo.toLocaleString('en-IN')} km
+Remaining: ${isOverdue ? `Overdue by ${absRemaining.toLocaleString('en-IN')} km` : `${absRemaining.toLocaleString('en-IN')} km`}
+
+Log service in FuelPulse: https://fuel-pulse-three.vercel.app/service`.trim()
+
+  const htmlBody = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F4F0E2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1E293B;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:linear-gradient(135deg,#F4F0E2 0%,#F7DFD2 50%,#E7EEF2 100%);padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#FFFDF8;border-radius:24px;border:1px solid #DFD7C4;overflow:hidden;box-shadow:0 12px 30px rgba(72,107,138,0.14);">
+          
+          <!-- Header Banner -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#1E293B 0%,#263E55 55%,#3B6F94 100%);padding:26px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="vertical-align:middle;">
+                    <div style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:rgba(244,186,163,0.2);border:1px solid rgba(244,186,163,0.55);color:#F4BAA3;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:8px;">
+                      FuelPulse Maintenance Telemetry
+                    </div>
+                    <h1 style="margin:4px 0 0;font-size:22px;line-height:1.25;font-weight:800;color:#FFFDF8;letter-spacing:-0.02em;">
+                      ${escapeHtml(vehicleName)}
+                      <span style="display:inline-block;margin-left:8px;padding:3px 10px;border-radius:8px;background-color:rgba(255,253,248,0.15);color:#A6C8E2;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;font-weight:700;vertical-align:middle;">
+                        ${escapeHtml(regNumber)}
+                      </span>
+                    </h1>
+                    <p style="margin:6px 0 0;font-size:12px;color:#A6C8E2;">
+                      ${escapeHtml(vehicleType)} · ${escapeHtml(fuelType)} · ${escapeHtml(dateFormatted)}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Status Pill & Message -->
+          <tr>
+            <td style="padding:24px 28px 8px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${statusColors.bg};border:1px solid ${statusColors.border};border-radius:16px;">
+                <tr>
+                  <td style="padding:14px 18px;">
+                    <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:${statusColors.border};color:#FFFFFF;font-size:10px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;">
+                      ${escapeHtml(statusColors.badge)}
+                    </span>
+                    <div style="margin-top:8px;font-size:15px;font-weight:800;color:${statusColors.text};">
+                      ${isOverdue
+                        ? `Immediate Service Needed — Overdue by ${absRemaining.toLocaleString('en-IN')} km`
+                        : isApproaching
+                        ? `Scheduled Service Approaching — ${absRemaining.toLocaleString('en-IN')} km left`
+                        : `Maintenance Status Summary — ${absRemaining.toLocaleString('en-IN')} km until next service`}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- 3-Column Odometer KPI Cards -->
+          <tr>
+            <td style="padding:14px 28px 8px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td width="32%" style="background-color:#FAF7EE;border:1px solid #DFD7C4;border-radius:14px;padding:12px 10px;text-align:center;vertical-align:top;">
+                    <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#486B8A;letter-spacing:0.05em;">Current Odo</div>
+                    <div style="margin-top:4px;font-size:16px;font-weight:900;color:#1E293B;font-family:ui-monospace,Menlo,monospace;">
+                      ${curOdo.toLocaleString('en-IN')} km
+                    </div>
+                  </td>
+                  <td width="2%">&nbsp;</td>
+                  <td width="32%" style="background-color:#FAF7EE;border:1px solid #DFD7C4;border-radius:14px;padding:12px 10px;text-align:center;vertical-align:top;">
+                    <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#486B8A;letter-spacing:0.05em;">Next Service</div>
+                    <div style="margin-top:4px;font-size:16px;font-weight:900;color:#3B6F94;font-family:ui-monospace,Menlo,monospace;">
+                      ${nextOdo.toLocaleString('en-IN')} km
+                    </div>
+                  </td>
+                  <td width="2%">&nbsp;</td>
+                  <td width="32%" style="background-color:#FAF7EE;border:1px solid #DFD7C4;border-radius:14px;padding:12px 10px;text-align:center;vertical-align:top;">
+                    <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#486B8A;letter-spacing:0.05em;">${isOverdue ? 'Overdue' : 'Remaining'}</div>
+                    <div style="margin-top:4px;font-size:16px;font-weight:900;color:${statusColors.text};font-family:ui-monospace,Menlo,monospace;">
+                      ${absRemaining.toLocaleString('en-IN')} km
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Service Interval Progress Meter -->
+          <tr>
+            <td style="padding:10px 28px 16px;">
+              <div style="font-size:11px;font-weight:700;color:#486B8A;margin-bottom:6px;">
+                Service Interval Usage (${interval.toLocaleString('en-IN')} km cycle · ${usedPercent}%)
+              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#EAE3D2;border-radius:999px;height:10px;overflow:hidden;">
+                <tr>
+                  <td width="${usedPercent}%" style="background-color:${statusColors.bar};height:10px;border-radius:999px;"></td>
+                  <td width="${100 - usedPercent}%"></td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Inspection Checklist -->
+          <tr>
+            <td style="padding:4px 28px 18px;">
+              <div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#1E293B;margin-bottom:10px;">
+                Recommended Workshop Checklist
+              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                ${[0, 2, 4]
+                  .map(
+                    (idx) => `<tr>
+                  ${[checklist[idx], checklist[idx + 1]]
+                    .map(
+                      (item, colIdx) => `
+                    <td width="49%" style="background-color:#FAF7EE;border:1px solid #E5DEC9;border-radius:12px;padding:10px 12px;vertical-align:top;">
+                      <div style="font-size:12px;font-weight:700;color:#1E293B;">${item.icon} ${escapeHtml(item.title)}</div>
+                      <div style="font-size:11px;color:#486B8A;margin-top:2px;">${escapeHtml(item.note)}</div>
+                    </td>${colIdx === 0 ? '<td width="2%">&nbsp;</td>' : ''}`
+                    )
+                    .join('')}
+                </tr>
+                <tr><td colspan="3" height="8" style="font-size:1px;line-height:8px;">&nbsp;</td></tr>`
+                  )
+                  .join('')}
+              </table>
+            </td>
+          </tr>
+
+          <!-- Primary CTA Button -->
+          <tr>
+            <td align="center" style="padding:4px 28px 26px;">
+              <a href="https://fuel-pulse-three.vercel.app/service" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#619DC6;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:800;padding:13px 28px;border-radius:14px;border-bottom:3px solid #3B6F94;">
+                Record Maintenance in FuelPulse →
+              </a>
+              <p style="margin:12px 0 0;font-size:11px;color:#64748B;line-height:1.5;">
+                Log your service entry after visiting the workshop to automatically reset your ${interval.toLocaleString('en-IN')} km countdown.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#FAF7EE;border-top:1px solid #E5DEC9;padding:16px 28px;text-align:center;">
+              <div style="font-size:12px;font-weight:800;color:#1E293B;">FuelPulse</div>
+              <div style="font-size:11px;color:#486B8A;margin-top:2px;">Smart Fuel. Smarter Journeys.</div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+
+  return { subject, bodyText, htmlBody }
 }
 
 /**
@@ -197,6 +371,7 @@ const dispatchEmailPayload = async ({
   to,
   subject,
   text,
+  html = '',
   userId = 'guest',
   overrideWebhookUrl = '',
   formSubmitFields = {},
@@ -219,6 +394,7 @@ const dispatchEmailPayload = async ({
         to,
         subject,
         text,
+        ...(html ? { html } : {}),
         ...(savedWebhookUrl ? { webhookUrl: savedWebhookUrl } : {}),
       }),
       signal: ctrl?.signal,
@@ -323,7 +499,7 @@ export const sendServiceAlertEmail = async ({
     return { success: false, error: 'Recipient email required' }
   }
 
-  const { subject, bodyText } = formatServiceAlertEmail({
+  const { subject, bodyText, htmlBody } = formatServiceAlertEmail({
     vehicle,
     currentOdometer,
     nextServiceOdometer,
@@ -354,6 +530,7 @@ export const sendServiceAlertEmail = async ({
     to: recipient,
     subject,
     text: bodyText,
+    html: htmlBody,
     userId: user?.uid || 'guest',
     overrideWebhookUrl,
     formSubmitFields: {
@@ -430,31 +607,41 @@ export const sendVerificationCodeEmail = async (email, code, displayName = '') =
 
   const recipientName = displayName || email.split('@')[0] || 'Driver'
   const subject = `Your FuelPulse Verification Code: ${code}`
-  const bodyText = `
-FUELPULSE – EMAIL VERIFICATION
-========================================
-Tagline: Smart Fuel. Smarter Journeys.
-
-Hello ${recipientName},
-
-Your 6-digit verification code to complete your FuelPulse registration is:
-
-        ${code}
-
-This code will expire in 10 minutes.
-Please enter this code in the FuelPulse app to activate your account and access your dashboard.
-
-If you did not request this verification code, you can safely ignore this email.
-
-Safe riding & happy driving,
-FuelPulse Team
-https://fuel-pulse-three.vercel.app
-  `.trim()
+  const bodyText = `Hello ${recipientName}, your FuelPulse verification code is ${code} (expires in 10 minutes).`
+  const htmlBody = `<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:24px 12px;background-color:#F4F0E2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1E293B;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;background-color:#FFFDF8;border-radius:22px;border:1px solid #DFD7C4;overflow:hidden;">
+          <tr>
+            <td style="background:linear-gradient(135deg,#1E293B 0%,#3B6F94 100%);padding:22px 24px;text-align:center;">
+              <div style="font-size:20px;font-weight:800;color:#FFFDF8;">FuelPulse</div>
+              <div style="font-size:11px;color:#A6C8E2;margin-top:3px;">Email Verification</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px;text-align:center;">
+              <p style="margin:0 0 14px;font-size:14px;color:#1E293B;">Hello <strong>${escapeHtml(recipientName)}</strong>, enter this code to verify your account:</p>
+              <div style="display:inline-block;padding:14px 28px;border-radius:16px;background-color:#FAF7EE;border:2px solid #619DC6;font-family:ui-monospace,Menlo,monospace;font-size:28px;font-weight:900;letter-spacing:0.22em;color:#1E293B;">
+                ${escapeHtml(code)}
+              </div>
+              <p style="margin:16px 0 0;font-size:12px;color:#486B8A;">Expires in 10 minutes.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
 
   const { sentViaApi, needsActivation, apiMessage, provider } = await dispatchEmailPayload({
     to: email,
     subject,
     text: bodyText,
+    html: htmlBody,
     formSubmitFields: {
       'Verification Code': code,
       'Expires In': '10 Minutes',

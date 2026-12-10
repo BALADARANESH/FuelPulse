@@ -44,7 +44,7 @@ const EmailAlertModal = ({
   const [copied, setCopied] = useState(false)
   const [dispatchInfo, setDispatchInfo] = useState(null)
 
-  const { subject, bodyText } = formatServiceAlertEmail({
+  const { subject, bodyText, htmlBody } = formatServiceAlertEmail({
     vehicle,
     currentOdometer: currentOdo,
     nextServiceOdometer: nextServiceOdo,
@@ -162,25 +162,28 @@ const EmailAlertModal = ({
           </p>
         </div>
 
-        {/* Formatted Email Preview */}
+        {/* Styled HTML Email Preview */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-storm-700 dark:text-slate-300">Email Message Preview</span>
+            <span className="font-semibold text-storm-700 dark:text-slate-300">
+              Email Template Preview
+            </span>
             <button
+              type="button"
               onClick={handleCopy}
               className="text-electric-600 dark:text-electric-400 hover:underline flex items-center gap-1"
             >
               {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-              <span>{copied ? 'Copied' : 'Copy Text'}</span>
+              <span>{copied ? 'Copied' : 'Copy Summary'}</span>
             </button>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-storm-100 dark:bg-storm-950 border border-storm-200 dark:border-storm-800 font-mono text-[11px] text-storm-800 dark:text-slate-300 space-y-2 whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-text">
-            <div className="font-bold text-storm-900 dark:text-white border-b border-storm-200 dark:border-storm-800 pb-1">
-              Subject: {subject}
-            </div>
-            <div>{bodyText}</div>
-          </div>
+          <iframe
+            srcDoc={htmlBody}
+            sandbox=""
+            title="FuelPulse Email Alert Template Preview"
+            className="w-full h-72 rounded-xl border border-storm-200 dark:border-storm-800 bg-[#F4F0E2]"
+          />
         </div>
 
         {dispatchInfo && (
