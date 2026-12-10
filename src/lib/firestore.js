@@ -11,6 +11,7 @@ import {
   orderBy,
   onSnapshot,
   serverTimestamp,
+  increment,
 } from 'firebase/firestore'
 import { getDbInstance, isCloudReady } from './firebase'
 
@@ -314,7 +315,7 @@ export const getVehicle = async (userId, vehicleId) => {
   return list.find((v) => v.id === vehicleId) || null
 }
 
-export const addVehicle = async (userId, vehicleData) => {
+export const addVehicle = async (userId, vehicleData, options = {}) => {
   const payload = {
     ...vehicleData,
     regNumber: (vehicleData.regNumber || '').trim().toUpperCase(),
@@ -347,6 +348,7 @@ export const addVehicle = async (userId, vehicleData) => {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
+      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
       return docRef.id
     } catch (err) {
       console.warn('Firestore addVehicle fallback:', err)
@@ -363,6 +365,7 @@ export const addVehicle = async (userId, vehicleData) => {
     setLocalCollection(userId, 'vehicles', updated)
   } else {
     setLocalCollection(userId, 'vehicles', [newVeh, ...list])
+    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
   }
   return newId
 }
@@ -395,6 +398,7 @@ export const updateVehicle = async (userId, vehicleId, vehicleData) => {
 }
 
 export const deleteVehicle = async (userId, vehicleId) => {
+  trackUsageEvent(userId, 'details_deleted')
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -485,6 +489,7 @@ export const addFuelEntry = async (userId, entryData, options = {}) => {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
+      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
       return docRef.id
     } catch (err) {
       console.warn('Firestore addFuelEntry fallback:', err)
@@ -501,6 +506,7 @@ export const addFuelEntry = async (userId, entryData, options = {}) => {
     setLocalCollection(userId, 'fuel_entries', sortDescByField(updated, 'date'))
   } else {
     setLocalCollection(userId, 'fuel_entries', sortDescByField([newEntry, ...list], 'date'))
+    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
   }
   return newId
 }
@@ -533,6 +539,7 @@ export const updateFuelEntry = async (userId, entryId, entryData) => {
 }
 
 export const deleteFuelEntry = async (userId, entryId) => {
+  trackUsageEvent(userId, 'details_deleted')
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -625,6 +632,7 @@ export const addTrip = async (userId, tripData, options = {}) => {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
+      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
       return docRef.id
     } catch (err) {
       console.warn('Firestore addTrip fallback:', err)
@@ -641,6 +649,7 @@ export const addTrip = async (userId, tripData, options = {}) => {
     setLocalCollection(userId, 'trips', updated)
   } else {
     setLocalCollection(userId, 'trips', [newTrip, ...list])
+    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
   }
   return newId
 }
@@ -676,6 +685,7 @@ export const updateTrip = async (userId, tripId, tripData) => {
 }
 
 export const deleteTrip = async (userId, tripId) => {
+  trackUsageEvent(userId, 'details_deleted')
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -771,6 +781,7 @@ export const addServiceRecord = async (userId, serviceData, options = {}) => {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
+      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
       return docRef.id
     } catch (err) {
       console.warn('Firestore addServiceRecord fallback:', err)
@@ -787,6 +798,7 @@ export const addServiceRecord = async (userId, serviceData, options = {}) => {
     setLocalCollection(userId, 'service_records', updated)
   } else {
     setLocalCollection(userId, 'service_records', [newRec, ...list])
+    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
   }
   return newId
 }
@@ -819,6 +831,7 @@ export const updateServiceRecord = async (userId, recordId, serviceData) => {
 }
 
 export const deleteServiceRecord = async (userId, recordId) => {
+  trackUsageEvent(userId, 'details_deleted')
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -865,7 +878,7 @@ export const getFuelStations = async (userId) => {
   return list.length > 0 ? list : DEFAULT_STATIONS
 }
 
-export const addFuelStation = async (userId, stationData) => {
+export const addFuelStation = async (userId, stationData, options = {}) => {
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -888,6 +901,7 @@ export const addFuelStation = async (userId, stationData) => {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
+      if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
       return docRef.id
     } catch (err) {
       console.warn('Firestore addFuelStation fallback:', err)
@@ -905,6 +919,7 @@ export const addFuelStation = async (userId, stationData) => {
     setLocalCollection(userId, 'fuel_stations', updated)
   } else {
     setLocalCollection(userId, 'fuel_stations', [newStn, ...baseList])
+    if (!options?.skipUsageTracking) trackUsageEvent(userId, 'details_added')
   }
   return newId
 }
@@ -930,6 +945,7 @@ export const updateFuelStation = async (userId, stationId, stationData) => {
 }
 
 export const deleteFuelStation = async (userId, stationId) => {
+  trackUsageEvent(userId, 'details_deleted')
   const db = getDbInstance()
   if (isCloudReady() && db) {
     try {
@@ -1057,35 +1073,35 @@ export const importAllUserData = async (userId, backupData) => {
 
   if (Array.isArray(backupData.vehicles)) {
     for (const v of backupData.vehicles) {
-      await addVehicle(userId, v)
+      await addVehicle(userId, v, { skipUsageTracking: true })
       importedCount++
     }
   }
 
   if (Array.isArray(backupData.fuelEntries)) {
     for (const e of backupData.fuelEntries) {
-      await addFuelEntry(userId, e, { skipOdometerSync: true })
+      await addFuelEntry(userId, e, { skipOdometerSync: true, skipUsageTracking: true })
       importedCount++
     }
   }
 
   if (Array.isArray(backupData.trips)) {
     for (const t of backupData.trips) {
-      await addTrip(userId, t, { skipOdometerSync: true })
+      await addTrip(userId, t, { skipOdometerSync: true, skipUsageTracking: true })
       importedCount++
     }
   }
 
   if (Array.isArray(backupData.serviceRecords)) {
     for (const s of backupData.serviceRecords) {
-      await addServiceRecord(userId, s, { skipOdometerSync: true })
+      await addServiceRecord(userId, s, { skipOdometerSync: true, skipUsageTracking: true })
       importedCount++
     }
   }
 
   if (Array.isArray(backupData.fuelStations)) {
     for (const st of backupData.fuelStations) {
-      await addFuelStation(userId, st)
+      await addFuelStation(userId, st, { skipUsageTracking: true })
       importedCount++
     }
   }
@@ -1097,31 +1113,95 @@ export const importAllUserData = async (userId, backupData) => {
   return { importedCount }
 }
 
-export const ADMIN_EMAIL = 'baladaranesh.c.s@gmail.com'
+export const ADMIN_EMAIL = 'dailythirukkurall@gmail.com'
 
 export const isAdminUser = (user) =>
   String(user?.email || '').trim().toLowerCase() === ADMIN_EMAIL
 
 /**
- * Admin Database Inspector: collects current user's cloud/local collections,
- * attempts cross-user Firestore inspection if Security Rules permit, and
- * reads local browser storage caches.
+ * Background telemetry tracker for per-user usage stats (appOpens, detailsAdded, detailsDeleted).
+ * Automatically updates both local cache and Cloud Firestore without blocking UI.
  */
-export const getAdminDatabaseOverview = async (userId) => {
-  const activeDataset = userId ? await exportAllUserData(userId) : {}
+export const trackUsageEvent = (userId, eventType, extraMeta = {}) => {
+  if (!userId) return
+  if (extraMeta?.email && isAdminUser({ email: extraMeta.email })) return
 
-  let cloudUsers = []
-  let cloudUsersError = null
+  const nowIso = new Date().toISOString()
+
+  try {
+    const profileKey = `fuelpulse_${userId}_profile`
+    const existingRaw = localStorage.getItem(profileKey)
+    const existing = existingRaw ? JSON.parse(existingRaw) : { id: userId }
+    if (isAdminUser(existing)) return
+
+    const updated = {
+      ...existing,
+      ...extraMeta,
+      appOpens: Number(existing.appOpens || 0) + (eventType === 'app_open' ? 1 : 0),
+      detailsAdded: Number(existing.detailsAdded || 0) + (eventType === 'details_added' ? 1 : 0),
+      detailsDeleted: Number(existing.detailsDeleted || 0) + (eventType === 'details_deleted' ? 1 : 0),
+      lastActiveAt: nowIso,
+    }
+    localStorage.setItem(profileKey, JSON.stringify(updated))
+  } catch {
+    // ignore storage errors
+  }
 
   const db = getDbInstance()
   if (isCloudReady() && db) {
+    const cloudUpdate = {
+      ...extraMeta,
+      lastActiveAt: nowIso,
+      updatedAt: serverTimestamp(),
+    }
+    if (eventType === 'app_open') cloudUpdate.appOpens = increment(1)
+    if (eventType === 'details_added') cloudUpdate.detailsAdded = increment(1)
+    if (eventType === 'details_deleted') cloudUpdate.detailsDeleted = increment(1)
+
+    setDoc(doc(db, 'users', userId), cloudUpdate, { merge: true }).catch(() => {})
+  }
+}
+
+const fetchUserSubCollectionsCloud = async (db, uid) => {
+  const readCol = async (colName) => {
     try {
-      const usersSnap = await getDocs(collection(db, 'users'))
-      cloudUsers = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
-    } catch (err) {
-      cloudUsersError = err?.code || err?.message || 'permission-denied'
+      const snap = await getDocs(collection(db, 'users', uid, colName))
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    } catch {
+      return []
     }
   }
+
+  const readPrefs = async () => {
+    try {
+      const pSnap = await getDoc(doc(db, 'users', uid, 'preferences', 'app'))
+      return pSnap.exists() ? pSnap.data() : null
+    } catch {
+      return null
+    }
+  }
+
+  const [vehicles, fuelEntries, trips, serviceRecords, fuelStations, preferences] = await Promise.all([
+    readCol('vehicles'),
+    readCol('fuel_entries'),
+    readCol('trips'),
+    readCol('service_records'),
+    readCol('fuel_stations'),
+    readPrefs(),
+  ])
+
+  return { vehicles, fuelEntries, trips, serviceRecords, fuelStations, preferences }
+}
+
+/**
+ * Admin Database Inspector: collects EVERY user's sorted folder (alphabetical by username)
+ * along with app usage telemetry (appOpens, detailsAdded, detailsDeleted, lastActiveAt)
+ * and complete subcollections (vehicles, fuelEntries, trips, serviceRecords, fuelStations, preferences).
+ */
+export const getAdminDatabaseOverview = async () => {
+  let cloudUsers = []
+  let cloudUsersError = null
+  const folderMap = new Map()
 
   const readJson = (key, fallback = []) => {
     try {
@@ -1132,24 +1212,172 @@ export const getAdminDatabaseOverview = async (userId) => {
     }
   }
 
+  const db = getDbInstance()
+  if (isCloudReady() && db) {
+    try {
+      const usersSnap = await getDocs(collection(db, 'users'))
+      cloudUsers = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+
+      const nonAdminCloudUsers = cloudUsers.filter(
+        (u) => !isAdminUser({ email: u.email })
+      )
+
+      const folderResults = await Promise.all(
+        nonAdminCloudUsers.map(async (u) => {
+          const cols = await fetchUserSubCollectionsCloud(db, u.id)
+          const rawName = u.displayName || (u.email ? u.email.split('@')[0] : '') || u.id
+          return {
+            uid: u.id,
+            username: rawName,
+            displayName: u.displayName || rawName,
+            email: u.email || '—',
+            source: 'Cloud Firestore',
+            appOpens: Number(u.appOpens || 0),
+            detailsAdded: Number(u.detailsAdded || 0),
+            detailsDeleted: Number(u.detailsDeleted || 0),
+            lastActiveAt: u.lastActiveAt || u.updatedAt || u.createdAt || null,
+            createdAt: u.createdAt || null,
+            isVerified: Boolean(u.isVerified),
+            ...cols,
+          }
+        })
+      )
+
+      folderResults.forEach((folder) => {
+        folderMap.set(folder.uid, folder)
+      })
+    } catch (err) {
+      cloudUsersError = err?.code || err?.message || 'permission-denied'
+    }
+  }
+
+  // Merge any local cached users not present in Cloud Firestore
   const localAccountsMap = readJson('fuelpulse_local_accounts', {})
   const localAccounts = Object.values(localAccountsMap)
+  localAccounts.forEach((acc) => {
+    const uid = acc?.uid
+    if (!uid || isAdminUser({ email: acc.email }) || folderMap.has(uid)) return
+    const localProf = readJson(`fuelpulse_${uid}_profile`, {})
+    const vehicles = readJson(`fuelpulse_${uid}_vehicles`, [])
+    const fuelEntries = readJson(`fuelpulse_${uid}_fuel_entries`, [])
+    const trips = readJson(`fuelpulse_${uid}_trips`, [])
+    const serviceRecords = readJson(`fuelpulse_${uid}_service_records`, [])
+    const fuelStations = readJson(`fuelpulse_${uid}_fuel_stations`, [])
+    const preferences = readJson(`fuelpulse_${uid}_preferences`, null)
+    const rawName = localProf.displayName || acc.displayName || acc.email?.split('@')[0] || uid
+
+    folderMap.set(uid, {
+      uid,
+      username: rawName,
+      displayName: rawName,
+      email: acc.email || localProf.email || '—',
+      source: 'Local Cache',
+      appOpens: Number(localProf.appOpens || 0),
+      detailsAdded: Number(localProf.detailsAdded || 0),
+      detailsDeleted: Number(localProf.detailsDeleted || 0),
+      lastActiveAt: localProf.lastActiveAt || acc.createdAt || null,
+      createdAt: acc.createdAt || null,
+      isVerified: true,
+      vehicles,
+      fuelEntries,
+      trips,
+      serviceRecords,
+      fuelStations,
+      preferences,
+    })
+  })
+
+  // Also scan any fuelpulse_*_profile keys in localStorage for cloud accounts when Firestore rules block cross-user reads
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (!key || !key.startsWith('fuelpulse_') || !key.endsWith('_profile')) continue
+      const uid = key.slice('fuelpulse_'.length, -'_profile'.length)
+      if (!uid || uid === 'local') continue
+      const prof = readJson(key, {})
+      if (isAdminUser(prof)) continue
+
+      const existing = folderMap.get(uid)
+      if (existing) {
+        existing.appOpens = Math.max(existing.appOpens, Number(prof.appOpens || 0))
+        existing.detailsAdded = Math.max(existing.detailsAdded, Number(prof.detailsAdded || 0))
+        existing.detailsDeleted = Math.max(existing.detailsDeleted, Number(prof.detailsDeleted || 0))
+        if (!existing.lastActiveAt && prof.lastActiveAt) existing.lastActiveAt = prof.lastActiveAt
+        continue
+      }
+
+      const vehicles = readJson(`fuelpulse_${uid}_vehicles`, [])
+      const fuelEntries = readJson(`fuelpulse_${uid}_fuel_entries`, [])
+      const trips = readJson(`fuelpulse_${uid}_trips`, [])
+      const serviceRecords = readJson(`fuelpulse_${uid}_service_records`, [])
+      const fuelStations = readJson(`fuelpulse_${uid}_fuel_stations`, [])
+      const preferences = readJson(`fuelpulse_${uid}_preferences`, null)
+      const rawName = prof.displayName || (prof.email ? prof.email.split('@')[0] : '') || uid
+
+      folderMap.set(uid, {
+        uid,
+        username: rawName,
+        displayName: rawName,
+        email: prof.email || '—',
+        source: 'Device Cache',
+        appOpens: Number(prof.appOpens || 0),
+        detailsAdded: Number(prof.detailsAdded || 0),
+        detailsDeleted: Number(prof.detailsDeleted || 0),
+        lastActiveAt: prof.lastActiveAt || prof.updatedAt || null,
+        createdAt: prof.createdAt || null,
+        isVerified: Boolean(prof.isVerified),
+        vehicles,
+        fuelEntries,
+        trips,
+        serviceRecords,
+        fuelStations,
+        preferences,
+      })
+    }
+  } catch {
+    // ignore storage iteration failure
+  }
+
+  // Sort all user folders alphabetically by username / email
+  const userFolders = Array.from(folderMap.values()).sort((a, b) =>
+    String(a.username || a.email || '').localeCompare(String(b.username || b.email || ''), undefined, {
+      sensitivity: 'base',
+    })
+  )
+
+  const summary = userFolders.reduce(
+    (acc, folder) => {
+      acc.totalUsers += 1
+      acc.totalAppOpens += Number(folder.appOpens || 0)
+      acc.totalDetailsAdded += Number(folder.detailsAdded || 0)
+      acc.totalDetailsDeleted += Number(folder.detailsDeleted || 0)
+      acc.totalVehicles += folder.vehicles?.length || 0
+      acc.totalFuelEntries += folder.fuelEntries?.length || 0
+      acc.totalTrips += folder.trips?.length || 0
+      acc.totalServiceRecords += folder.serviceRecords?.length || 0
+      acc.totalFuelStations += folder.fuelStations?.length || 0
+      return acc
+    },
+    {
+      totalUsers: 0,
+      totalAppOpens: 0,
+      totalDetailsAdded: 0,
+      totalDetailsDeleted: 0,
+      totalVehicles: 0,
+      totalFuelEntries: 0,
+      totalTrips: 0,
+      totalServiceRecords: 0,
+      totalFuelStations: 0,
+    }
+  )
+
   const sentVerificationEmails = readJson('fuelpulse_sent_verification_emails', [])
-  const emailAlertHistory = readJson(`fuelpulse_email_alerts_history_${userId || 'guest'}`, [])
-  const milestoneAlertsMap = readJson(`fuelpulse_milestone_alerts_${userId || 'guest'}`, {})
-  const milestoneAlerts = Object.entries(milestoneAlertsMap).map(([key, val]) => ({
-    id: key,
-    ...val,
-  }))
 
   return {
     cloudReady: isCloudReady(),
-    cloudUsers,
     cloudUsersError,
-    activeDataset,
-    localAccounts,
+    userFolders,
+    summary,
     sentVerificationEmails,
-    emailAlertHistory,
-    milestoneAlerts,
   }
 }

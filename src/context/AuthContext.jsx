@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -20,10 +20,13 @@ import {
   getProfile,
   updateProfile,
   migrateLocalDataToCloud,
+  isAdminUser,
+  trackUsageEvent,
 } from '../lib/firestore'
 import { sendVerificationCodeEmail } from '../lib/emailService'
-import { autoRestoreOwnerDataIfNeeded } from '../lib/dataRecovery'
 import { validateStrongPassword } from '../lib/validation'
+
+const ADMIN_2FA_SESSION_KEY = 'fuelpulse_admin_2fa_uid'
 
 const AuthContext = createContext(null)
 
@@ -103,18 +106,75 @@ export const AuthProvider = ({ children }) => {
       return null
     }
   })
+  const adminOtpRef = useRef(null)
 
-  // Background non-blocking post-login sync & recovery
+  const issueAdminOtpChallenge = useCallback(async (firebaseUser) => {
+    if (!firebaseUser?.uid) return null
+    const existing = adminOtpRef.current
+    if (existing && existing.uid === firebaseUser.uid && Date.now() < existing.expiresAt) {
+      setPendingRegistration((prev) => prev || existing)
+      return existing
+    }
+
+    const code = Math.floor(100000 + Math.random() * 900000).toString()
+    const expiresAt = Date.now() + 10 * 60 * 1000
+    const challenge = {
+      uid: firebaseUser.uid,
+      email: firebaseUser.email,
+      displayName: 'FuelPulse Admin',
+      code,
+      mode: 'otp',
+      isAdminOtp: true,
+      emailStatus: { sentViaApi: false, needsActivation: false, apiMessage: 'Sending...' },
+      createdAt: Date.now(),
+      expiresAt,
+    }
+    adminOtpRef.current = challenge
+    setPendingRegistration(challenge)
+
+    let emailStatus = { sentViaApi: false, needsActivation: false, apiMessage: '' }
+    try {
+      const mailRes = await sendVerificationCodeEmail(
+        firebaseUser.email,
+        code,
+        'FuelPulse Admin'
+      )
+      emailStatus = {
+        sentViaApi: Boolean(mailRes?.sentViaApi),
+        needsActivation: Boolean(mailRes?.needsActivation),
+        apiMessage: mailRes?.apiMessage || '',
+      }
+    } catch (err) {
+      console.warn('Admin OTP email dispatch warning:', err)
+    }
+
+    const finalized = { ...challenge, emailStatus }
+    adminOtpRef.current = finalized
+    setPendingRegistration(finalized)
+    return finalized
+  }, [])
+
+  // Background non-blocking post-login sync & usage telemetry
   const syncAfterLogin = useCallback(async (activeUser, rawEmail = '') => {
     if (!activeUser?.uid || activeUser.isVerified === false) return
     try {
+      if (!isAdminUser(activeUser)) {
+        const sessionOpenKey = `fuelpulse_open_tracked_${activeUser.uid}`
+        if (!sessionStorage.getItem(sessionOpenKey)) {
+          sessionStorage.setItem(sessionOpenKey, '1')
+          trackUsageEvent(activeUser.uid, 'app_open', {
+            email: normalizeEmail(rawEmail || activeUser.email),
+            displayName: activeUser.displayName || normalizeEmail(activeUser.email).split('@')[0],
+            isVerified: true,
+          })
+        }
+      }
       if (isCloudReady() && !activeUser.isLocal) {
         const localUids = getCandidateLocalUids(rawEmail || activeUser.email)
         await migrateLocalDataToCloud(activeUser.uid, localUids)
       }
-      await autoRestoreOwnerDataIfNeeded(activeUser)
     } catch (err) {
-      console.warn('Post-login data sync/recovery warning:', err)
+      console.warn('Post-login data sync warning:', err)
     }
   }, [])
 
@@ -143,13 +203,18 @@ export const AuthProvider = ({ children }) => {
               cachedProfile = null
             }
 
-            // Verified if Firebase emailVerified is true OR cached profile was already marked verified
-            const isVerified = Boolean(firebaseUser.emailVerified || cachedProfile?.isVerified === true)
+            const adminAccount = isAdminUser({ email: firebaseUser.email })
+            // Admin MUST pass 6-digit email OTP verification on every fresh session/open
+            const isVerified = adminAccount
+              ? sessionStorage.getItem(ADMIN_2FA_SESSION_KEY) === firebaseUser.uid
+              : Boolean(firebaseUser.emailVerified || cachedProfile?.isVerified === true)
 
             const cloudUser = {
               uid: firebaseUser.uid,
               email: firebaseUser.email,
-              displayName: firebaseUser.displayName || cachedProfile?.displayName || firebaseUser.email?.split('@')[0],
+              displayName: adminAccount
+                ? 'FuelPulse Admin'
+                : (firebaseUser.displayName || cachedProfile?.displayName || firebaseUser.email?.split('@')[0]),
               photoURL: firebaseUser.photoURL || null,
               isLocal: false,
               isVerified,
@@ -173,7 +238,7 @@ export const AuthProvider = ({ children }) => {
               .then((freshProfile) => {
                 if (freshProfile) {
                   setProfile(freshProfile)
-                  if (freshProfile.isVerified === true && !isVerified) {
+                  if (!adminAccount && freshProfile.isVerified === true && !isVerified) {
                     setUser((prev) => (prev ? { ...prev, isVerified: true } : prev))
                   }
                 }
@@ -181,8 +246,10 @@ export const AuthProvider = ({ children }) => {
               .catch(() => {})
 
             if (isVerified) {
-              // Run cloud migration / recovery in background without blocking UI
+              // Run cloud migration / telemetry in background without blocking UI
               syncAfterLogin(cloudUser, firebaseUser.email)
+            } else if (adminAccount) {
+              issueAdminOtpChallenge(firebaseUser)
             } else {
               // Keep user on verification screen until email link is clicked
               const pending = {
@@ -243,7 +310,7 @@ export const AuthProvider = ({ children }) => {
     }
 
     setLoading(false)
-  }, [cloudEnabled, syncAfterLogin])
+  }, [cloudEnabled, syncAfterLogin, issueAdminOtpChallenge])
 
   // Step 1: Initiate registration
   // - In Cloud Mode: creates Firebase Auth user and sends REAL Google Firebase Verification Email!
@@ -383,10 +450,10 @@ export const AuthProvider = ({ children }) => {
     return false
   }
 
-  // Step 2 (Local Mode OTP verification)
+  // Step 2 (Local Mode OTP verification OR Admin per-session 2FA OTP verification)
   const verifyRegistrationCode = async (enteredCode) => {
     if (!pendingRegistration) {
-      throw new Error('No pending registration found. Please register again.')
+      throw new Error('No pending verification found. Please try again.')
     }
 
     if (Date.now() > pendingRegistration.expiresAt) {
@@ -395,6 +462,26 @@ export const AuthProvider = ({ children }) => {
 
     if (enteredCode.trim() !== String(pendingRegistration.code).trim()) {
       throw new Error('Invalid verification code. Please check and try again.')
+    }
+
+    if (pendingRegistration.isAdminOtp) {
+      const verifiedUid = pendingRegistration.uid
+      sessionStorage.setItem(ADMIN_2FA_SESSION_KEY, verifiedUid)
+      adminOtpRef.current = null
+      setPendingRegistration(null)
+      localStorage.removeItem('fuelpulse_pending_reg')
+
+      const unlockedAdmin = {
+        uid: verifiedUid,
+        email: pendingRegistration.email,
+        displayName: 'FuelPulse Admin',
+        isLocal: false,
+        isVerified: true,
+        emailVerified: true,
+      }
+      setUser((prev) => (prev ? { ...prev, isVerified: true } : unlockedAdmin))
+      syncAfterLogin(unlockedAdmin, unlockedAdmin.email)
+      return unlockedAdmin
     }
 
     const { email, password, displayName } = pendingRegistration
@@ -465,17 +552,24 @@ export const AuthProvider = ({ children }) => {
       createdAt: Date.now(),
       expiresAt: Date.now() + 10 * 60 * 1000,
     }
+    if (pendingRegistration.isAdminOtp) {
+      adminOtpRef.current = updated
+    } else {
+      localStorage.setItem('fuelpulse_pending_reg', JSON.stringify(updated))
+    }
     setPendingRegistration(updated)
-    localStorage.setItem('fuelpulse_pending_reg', JSON.stringify(updated))
 
     return { mode: 'otp', code: newCode, emailStatus }
   }
 
   const cancelRegistration = async () => {
+    const wasAdminOtp = Boolean(pendingRegistration?.isAdminOtp)
+    adminOtpRef.current = null
+    sessionStorage.removeItem(ADMIN_2FA_SESSION_KEY)
     setPendingRegistration(null)
     localStorage.removeItem('fuelpulse_pending_reg')
     const authInstance = getAuthInstance()
-    if (isCloudReady() && authInstance?.currentUser && !authInstance.currentUser.emailVerified) {
+    if (isCloudReady() && authInstance?.currentUser && (wasAdminOtp || !authInstance.currentUser.emailVerified)) {
       try {
         await signOut(authInstance)
       } catch {
@@ -492,6 +586,26 @@ export const AuthProvider = ({ children }) => {
     if (isCloudReady() && authInstance) {
       try {
         const res = await signInWithEmailAndPassword(authInstance, normEmail, password)
+        const adminAccount = isAdminUser({ email: res.user.email || normEmail })
+
+        if (adminAccount) {
+          sessionStorage.removeItem(ADMIN_2FA_SESSION_KEY)
+          const adminUserPending = {
+            uid: res.user.uid,
+            email: res.user.email || normEmail,
+            displayName: 'FuelPulse Admin',
+            photoURL: null,
+            isLocal: false,
+            isVerified: false,
+            emailVerified: res.user.emailVerified,
+          }
+          localStorage.removeItem('fuelpulse_local_user')
+          setUser(adminUserPending)
+          setProfile({ id: adminUserPending.uid, email: adminUserPending.email, displayName: 'FuelPulse Admin', isVerified: false })
+          await issueAdminOtpChallenge(res.user)
+          return adminUserPending
+        }
+
         const p = await getProfile(res.user.uid)
         const isVerified = Boolean(res.user.emailVerified || p?.isVerified === true)
 
@@ -542,6 +656,10 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
+    if (isAdminUser({ email: normEmail })) {
+      throw new Error('Admin login requires Cloud Sync authentication.')
+    }
+
     // Local Login fallback
     const accounts = getLocalAccounts()
     const existingAccount = accounts[normEmail]
@@ -577,6 +695,8 @@ export const AuthProvider = ({ children }) => {
   }
 
   const logout = async () => {
+    adminOtpRef.current = null
+    sessionStorage.removeItem(ADMIN_2FA_SESSION_KEY)
     localStorage.removeItem('fuelpulse_local_user')
     localStorage.removeItem('fuelpulse_pending_reg')
     setPendingRegistration(null)

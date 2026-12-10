@@ -13,7 +13,6 @@ import { useVehicle } from '../context/VehicleContext'
 import {
   subscribeFuelEntries, subscribeTrips, subscribeServiceRecords, subscribeFuelStations
 } from '../lib/firestore'
-import { restoreBulletPdfData } from '../lib/dataRecovery'
 import toast from 'react-hot-toast'
 import { calculateMileageMetrics, estimateRemainingFuelRange } from '../lib/mileageEngine'
 import { formatCurrency, formatDistance, formatQuantity, formatMileage } from '../lib/formatters'
@@ -185,29 +184,6 @@ const Dashboard = () => {
           </Link>
         </div>
       ) : null}
-
-      {/* Empty Garage Quick Restore Banner */}
-      {vehicles.length === 0 && (
-        <div className="p-3.5 bg-coastal-blue/15 border border-coastal-blue/40 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5 text-[#162636] dark:text-coastal-cream">
-            <History className="w-4 h-4 text-coastal-blue dark:text-coastal-sky flex-shrink-0" />
-            <span>
-              Missing your previous <strong>Bullet (TN37CJ8205)</strong> data? Restore your 6 refuel entries (1069 km – 1284 km) in 1 click.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              const res = await restoreBulletPdfData(user.uid)
-              toast.success(`Restored Bullet (TN37CJ8205) & ${res.entriesAdded} refuel entries!`)
-            }}
-            className="btn-primary text-xs py-1.5 px-3 flex-shrink-0 self-start sm:self-auto"
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>Restore Bullet Data</span>
-          </button>
-        </div>
-      )}
 
       {/* Top Banner / Welcome & Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

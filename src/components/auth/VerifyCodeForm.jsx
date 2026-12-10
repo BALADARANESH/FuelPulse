@@ -16,6 +16,7 @@ const VerifyCodeForm = ({
   mode = 'otp',
   expectedCode,
   emailStatus = null,
+  hideFallbackCode = false,
   onVerifySuccess,
   onCheckCloudVerified,
   onResendCode,
@@ -357,24 +358,30 @@ const VerifyCodeForm = ({
         </button>
       </div>
 
-      <div className="text-center pt-1">
-        {!showOfflineHelp ? (
-          <button
-            type="button"
-            onClick={() => setShowOfflineHelp(true)}
-            className="text-xs text-[#486B8A] dark:text-coastal-sky underline transition-colors font-medium"
-          >
-            Didn&apos;t receive the email? Show Verification Code
-          </button>
-        ) : (
-          <div className="p-2.5 rounded-xl bg-[#FAF7EE] dark:bg-[#1A1726] border border-[#D7CEBA] dark:border-[#3A3650] text-xs text-[#1E293B] dark:text-coastal-cream flex items-center justify-between gap-2">
-            <span>Verification Code:</span>
-            <span className="font-mono font-bold text-[#8A3B22] dark:text-coastal-peach bg-coastal-peach/25 px-2.5 py-0.5 rounded border border-coastal-peach tracking-wider">
-              {expectedCode}
-            </span>
-          </div>
-        )}
-      </div>
+      {!hideFallbackCode ? (
+        <div className="text-center pt-1">
+          {!showOfflineHelp ? (
+            <button
+              type="button"
+              onClick={() => setShowOfflineHelp(true)}
+              className="text-xs text-[#486B8A] dark:text-coastal-sky underline transition-colors font-medium"
+            >
+              Didn&apos;t receive the email? Show Verification Code
+            </button>
+          ) : (
+            <div className="p-2.5 rounded-xl bg-[#FAF7EE] dark:bg-[#1A1726] border border-[#D7CEBA] dark:border-[#3A3650] text-xs text-[#1E293B] dark:text-coastal-cream flex items-center justify-between gap-2">
+              <span>Verification Code:</span>
+              <span className="font-mono font-bold text-[#8A3B22] dark:text-coastal-peach bg-coastal-peach/25 px-2.5 py-0.5 rounded border border-coastal-peach tracking-wider">
+                {expectedCode}
+              </span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-[11px] text-center text-[#486B8A] dark:text-coastal-sky pt-1">
+          Security lock active: this 6-digit verification code was emailed directly to <span className="font-semibold">{email}</span>.
+        </p>
+      )}
     </div>
   )
 }

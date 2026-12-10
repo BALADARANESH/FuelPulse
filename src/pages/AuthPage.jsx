@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
+import { isAdminUser } from '../lib/firestore'
 import LoginForm from '../components/auth/LoginForm'
 import RegisterForm from '../components/auth/RegisterForm'
 import VerifyCodeForm from '../components/auth/VerifyCodeForm'
@@ -50,7 +51,9 @@ const AuthPage = () => {
   }, [pendingRegistration])
 
   if (loading) return null
-  if (user && user.isVerified !== false) return <Navigate to="/" replace />
+  if (user && user.isVerified !== false) {
+    return <Navigate to={isAdminUser(user) ? '/database' : '/'} replace />
+  }
 
   const handleCodeSent = (res) => {
     setVerifyState({
@@ -95,8 +98,9 @@ const AuthPage = () => {
   }
 
   const handleBackFromVerify = async () => {
+    const isAdminChallenge = Boolean(pendingRegistration?.isAdminOtp)
     await cancelRegistration()
-    setMode('register')
+    setMode(isAdminChallenge ? 'login' : 'register')
   }
 
   const handleConnectCloud = async (e) => {
@@ -245,6 +249,7 @@ const AuthPage = () => {
               mode={verifyState.verifyMode}
               expectedCode={verifyState.code}
               emailStatus={verifyState.emailStatus}
+              hideFallbackCode={Boolean(pendingRegistration?.isAdminOtp)}
               onCheckCloudVerified={handleCheckCloudVerified}
               onVerifySuccess={async (enteredCode) => {
                 await verifyRegistrationCode(enteredCode || verifyState.code)

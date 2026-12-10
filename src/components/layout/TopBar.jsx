@@ -1,12 +1,16 @@
-import { Menu, Sun, Moon } from 'lucide-react'
+import { Menu, Sun, Moon, ShieldCheck } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext'
+import { useAuth } from '../../context/AuthContext'
 import { useVehicle } from '../../context/VehicleContext'
+import { isAdminUser } from '../../lib/firestore'
 import VehicleSelector from '../vehicles/VehicleSelector'
 import logoIcon from '../../assets/logo-icon.svg'
 
 const TopBar = ({ onMenuClick }) => {
   const { isDark, toggleTheme } = useTheme()
+  const { user } = useAuth()
   const { vehicles, selectedVehicle, switchVehicle } = useVehicle()
+  const adminMode = isAdminUser(user)
 
   return (
     <header className="bg-[#FAF7EE] dark:bg-[#221F30] border-b border-[#DFD7C4] dark:border-[#3A3650] px-4 py-3 flex items-center gap-3 sticky top-0 z-20">
@@ -25,14 +29,21 @@ const TopBar = ({ onMenuClick }) => {
         <span className="text-[#1E293B] dark:text-coastal-cream font-black text-sm tracking-tight hidden min-[360px]:inline">FuelPulse</span>
       </div>
 
-      {/* Vehicle Selector */}
+      {/* Vehicle Selector or Admin Portal badge */}
       <div className="flex-1 min-w-0 flex justify-end sm:justify-center lg:justify-start">
-        {vehicles.length > 0 && (
-          <VehicleSelector
-            vehicles={vehicles}
-            selected={selectedVehicle}
-            onSelect={switchVehicle}
-          />
+        {adminMode ? (
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-coastal-sky/25 dark:bg-coastal-blue/20 border border-coastal-sky dark:border-coastal-blue/40 text-xs font-bold text-[#1E293B] dark:text-coastal-cream">
+            <ShieldCheck className="w-4 h-4 text-coastal-blue dark:text-coastal-sky" />
+            <span className="truncate">Admin Database &amp; Telemetry Portal</span>
+          </div>
+        ) : (
+          vehicles.length > 0 && (
+            <VehicleSelector
+              vehicles={vehicles}
+              selected={selectedVehicle}
+              onSelect={switchVehicle}
+            />
+          )
         )}
       </div>
 

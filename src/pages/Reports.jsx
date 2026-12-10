@@ -3,7 +3,10 @@ import dayjs from 'dayjs'
 import isBetween from 'dayjs/plugin/isBetween'
 dayjs.extend(isBetween)
 
-import { FileText, Download, Calendar, Car, Shield, Check, Printer } from 'lucide-react'
+import {
+  FileText, Download, Calendar, Car, Fuel, Route, Wrench,
+  Gauge, Wallet, Sparkles
+} from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useVehicle } from '../context/VehicleContext'
 import {
@@ -11,7 +14,7 @@ import {
 } from '../lib/firestore'
 import { calculateMileageMetrics } from '../lib/mileageEngine'
 import { generateStatementPDF } from '../lib/pdfGenerator'
-import { formatCurrency, formatDistance, formatDate } from '../lib/formatters'
+import { formatCurrency, formatDistance, formatQuantity, formatMileage, formatDate } from '../lib/formatters'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
 import toast from 'react-hot-toast'
 
@@ -121,15 +124,17 @@ const Reports = () => {
     })
   }, [serviceRecords, activeVehicle, startDate, endDate])
 
-  // Calculate metrics for summary block
   const mileageStats = useMemo(() => {
     return calculateMileageMetrics(reportFuelEntries, activeVehicle)
   }, [reportFuelEntries, activeVehicle])
 
   const totalTripDist = reportTrips.reduce((acc, t) => acc + (Number(t.distance) || 0), 0)
   const totalServiceSpend = reportService.reduce((acc, s) => acc + (Number(s.cost) || 0), 0)
+  const combinedDistance = Math.max(mileageStats.totalDistance, totalTripDist)
+  const totalOutflow = Number(mileageStats.totalExpense || 0) + totalServiceSpend
+  const fuelSharePct = totalOutflow > 0 ? Math.round((mileageStats.totalExpense / totalOutflow) * 100) : 0
+  const serviceSharePct = totalOutflow > 0 ? 100 - fuelSharePct : 0
 
-  // Determine opening and closing odometers
   const { openingOdo, closingOdo } = useMemo(() => {
     let minOdo = Infinity
     let maxOdo = 0
@@ -166,7 +171,7 @@ const Reports = () => {
         trips: reportTrips,
         serviceRecords: reportService,
         summary: {
-          totalDistance: Math.max(mileageStats.totalDistance, totalTripDist),
+          totalDistance: combinedDistance,
           totalExpense: mileageStats.totalExpense,
           totalFuel: mileageStats.totalFuelConsumed,
           averageMileage: mileageStats.overallAverage,
@@ -176,7 +181,7 @@ const Reports = () => {
           totalServiceCost: totalServiceSpend,
         },
       })
-      toast.success('Generated PDF statement!')
+      toast.success('Downloaded colorful PDF statement!')
     } catch (err) {
       console.error('PDF error:', err)
       toast.error('Failed to generate PDF.')
@@ -190,22 +195,35 @@ const Reports = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="page-title">Reports & Statements</h1>
-        <p className="text-xs text-slate-400 mt-1">
-          Generate bank-account style, printable PDF statements for monthly reimbursements and tax records.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-coastal-peach/30 border border-coastal-peach text-[#8A3B22] dark:text-coastal-peach text-[11px] font-bold mb-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Vibrant Statement Studio · Color-Coded PDF</span>
+          </div>
+          <h1 className="page-title">Reports &amp; Statements</h1>
+          <p className="text-xs text-[#486B8A] dark:text-coastal-sky mt-1">
+            Generate colorful visual expense &amp; mileage PDF statements for monthly summaries and vehicle records.
+          </p>
+        </div>
+
+        <button
+          onClick={handleDownloadPDF}
+          className="btn-primary py-2.5 px-5 text-sm shadow-lg"
+        >
+          <Download className="w-4 h-4" />
+          <span>Download Colorful PDF</span>
+        </button>
       </div>
 
       {/* Statement Configuration Card */}
       <div className="card space-y-5">
         <h3 className="section-title">
-          <FileText className="w-5 h-5 text-electric-400" />
-          <span>Statement Configuration</span>
+          <Calendar className="w-5 h-5 text-coastal-blue" />
+          <span>Statement Filters</span>
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* Target Vehicle */}
           <div>
             <label className="label">Vehicle Statement Target</label>
             <select
@@ -223,7 +241,6 @@ const Reports = () => {
             </select>
           </div>
 
-          {/* Statement Frequency */}
           <div>
             <label className="label">Statement Period Type</label>
             <select
@@ -238,7 +255,6 @@ const Reports = () => {
             </select>
           </div>
 
-          {/* Period Selectors */}
           {reportType === 'monthly' && (
             <div>
               <label className="label">Select Month</label>
@@ -267,7 +283,7 @@ const Reports = () => {
 
           {reportType === 'custom' && (
             <div className="sm:col-span-2 lg:col-span-1 flex items-center gap-2">
-              <div>
+              <div className="flex-1">
                 <label className="label">From Date</label>
                 <input
                   type="date"
@@ -276,7 +292,7 @@ const Reports = () => {
                   className="input-field"
                 />
               </div>
-              <div>
+              <div className="flex-1">
                 <label className="label">To Date</label>
                 <input
                   type="date"
@@ -288,47 +304,198 @@ const Reports = () => {
             </div>
           )}
         </div>
+      </div>
 
-        {/* Live Statement Preview Summary */}
-        <div className="p-4 rounded-xl bg-storm-50 dark:bg-storm-900 border border-storm-200 dark:border-storm-700 space-y-3">
-          <div className="flex items-center justify-between border-b border-storm-200 dark:border-storm-800 pb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-electric-600 dark:text-electric-400">
-              Statement Preview: {periodLabel}
-            </span>
-            <span className="text-xs text-storm-600 dark:text-slate-400">
-              {activeVehicle ? `${activeVehicle.name} (${activeVehicle.regNumber?.toUpperCase()})` : 'Consolidated Fleet'}
-            </span>
+      {/* Colorful Visual Live Statement Sheet Preview */}
+      <div className="rounded-2xl overflow-hidden border border-[#DFD7C4] dark:border-[#3A3650] bg-[#FFFDF8] dark:bg-[#221F30] shadow-[0_8px_0_#DDD4C1] dark:shadow-[0_8px_0_#12101B]">
+        {/* Tricolor Top Ribbon */}
+        <div className="grid grid-cols-3 h-2">
+          <div className="bg-[#619DC6]" />
+          <div className="bg-[#10B981]" />
+          <div className="bg-[#E07F5B]" />
+        </div>
+
+        {/* Rich Ocean Header */}
+        <div className="bg-gradient-to-r from-[#246394] via-[#3B82B6] to-[#619DC6] text-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-xl font-black tracking-tight">FuelPulse Statement</div>
+            <div className="text-xs text-[#F4F0E2] font-medium">
+              Smart Fuel. Smarter Journeys. · {activeVehicle ? `${activeVehicle.name} (${activeVehicle.regNumber?.toUpperCase()})` : `Consolidated (${vehicles.length} Vehicles)`}
+            </div>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div>
-              <span className="text-storm-600 dark:text-slate-400 block text-[10px] uppercase font-semibold">Fuel Transactions</span>
-              <span className="font-bold text-storm-900 dark:text-white">{reportFuelEntries.length} entries</span>
-            </div>
-            <div>
-              <span className="text-storm-600 dark:text-slate-400 block text-[10px] uppercase font-semibold">Fuel Spend</span>
-              <span className="font-bold text-emerald-500 dark:text-emerald-400">{formatCurrency(mileageStats.totalExpense)}</span>
-            </div>
-            <div>
-              <span className="text-storm-600 dark:text-slate-400 block text-[10px] uppercase font-semibold">Trips Logged</span>
-              <span className="font-bold text-storm-900 dark:text-white">{reportTrips.length} trips</span>
-            </div>
-            <div>
-              <span className="text-storm-600 dark:text-slate-400 block text-[10px] uppercase font-semibold">Maintenance Cost</span>
-              <span className="font-bold text-amber-500 dark:text-amber-400">{formatCurrency(totalServiceSpend)}</span>
+          <div className="sm:text-right">
+            <span className="inline-block px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold">
+              {periodLabel}
+            </span>
+            <div className="text-[11px] text-sky-100 mt-1">
+              Odometer Range: {openingOdo} km → {closingOdo} km
             </div>
           </div>
         </div>
 
-        {/* Generate Button */}
-        <div className="pt-2 flex items-center justify-end">
-          <button
-            onClick={handleDownloadPDF}
-            className="btn-primary py-3 px-6 text-base shadow-xl shadow-electric-600/30"
-          >
-            <Download className="w-5 h-5" />
-            <span>Download PDF Statement</span>
-          </button>
+        <div className="p-5 sm:p-6 space-y-5">
+          {/* Vibrant Color-Coded KPI Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="p-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/35 border-t-4 border-sky-500 border border-sky-200 dark:border-sky-800/60">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300">
+                <Car className="w-3.5 h-3.5" />
+                <span>Distance</span>
+              </div>
+              <div className="text-base font-black text-sky-900 dark:text-sky-100 mt-1">
+                {formatDistance(combinedDistance)}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border-t-4 border-emerald-500 border border-emerald-200 dark:border-emerald-800/60">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                <Wallet className="w-3.5 h-3.5" />
+                <span>Fuel Spend</span>
+              </div>
+              <div className="text-base font-black text-emerald-900 dark:text-emerald-100 mt-1">
+                {formatCurrency(mileageStats.totalExpense)}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-teal-50 dark:bg-teal-950/35 border-t-4 border-teal-500 border border-teal-200 dark:border-teal-800/60">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-teal-700 dark:text-teal-300">
+                <Fuel className="w-3.5 h-3.5" />
+                <span>Fuel Volume</span>
+              </div>
+              <div className="text-base font-black text-teal-900 dark:text-teal-100 mt-1">
+                {formatQuantity(mileageStats.totalFuelConsumed, activeVehicle?.fuelType)}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-violet-50 dark:bg-violet-950/35 border-t-4 border-violet-500 border border-violet-200 dark:border-violet-800/60">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-violet-700 dark:text-violet-300">
+                <Gauge className="w-3.5 h-3.5" />
+                <span>Avg Mileage</span>
+              </div>
+              <div className="text-base font-black text-violet-900 dark:text-violet-100 mt-1">
+                {formatMileage(mileageStats.overallAverage, activeVehicle?.fuelType)}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 border-t-4 border-amber-500 border border-amber-200 dark:border-amber-800/60">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">
+                <Route className="w-3.5 h-3.5" />
+                <span>Trips Logged</span>
+              </div>
+              <div className="text-base font-black text-amber-900 dark:text-amber-100 mt-1">
+                {reportTrips.length} trips
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border-t-4 border-rose-500 border border-rose-200 dark:border-rose-800/60">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300">
+                <Wrench className="w-3.5 h-3.5" />
+                <span>Service Cost</span>
+              </div>
+              <div className="text-base font-black text-rose-900 dark:text-rose-100 mt-1">
+                {formatCurrency(totalServiceSpend)}
+              </div>
+            </div>
+          </div>
+
+          {/* Stacked Expense Allocation Bar */}
+          {totalOutflow > 0 && (
+            <div className="p-4 rounded-xl bg-[#FAF7EE] dark:bg-[#1A1726] border border-[#E5DEC9] dark:border-[#3A3650] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                <span className="text-[#1E293B] dark:text-coastal-cream">
+                  Total Outflow: {formatCurrency(totalOutflow)}
+                </span>
+                <div className="flex items-center gap-4 text-[11px]">
+                  <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                    Fuel {fuelSharePct}%
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[#A84D30] dark:text-coastal-peach">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#E07F5B]" />
+                    Service {serviceSharePct}%
+                  </span>
+                </div>
+              </div>
+              <div className="h-3 rounded-full overflow-hidden bg-[#E6DFCF] dark:bg-[#2E2A3E] flex">
+                <div style={{ width: `${fuelSharePct}%` }} className="bg-emerald-500 transition-all" />
+                <div style={{ width: `${serviceSharePct}%` }} className="bg-[#E07F5B] transition-all" />
+              </div>
+            </div>
+          )}
+
+          {/* Colorful Transactions Preview Table */}
+          {reportFuelEntries.length > 0 ? (
+            <div className="space-y-2">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#246394] dark:text-coastal-sky flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                <span>Recent Fuel &amp; Ride Statement Rows ({reportFuelEntries.length})</span>
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-[#DFD7C4] dark:border-[#3A3650]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#246394] text-white">
+                      <th className="py-2 px-3 font-bold">Date</th>
+                      <th className="py-2 px-3 font-bold">Station / Ride Note</th>
+                      <th className="py-2 px-3 font-bold text-right">Qty</th>
+                      <th className="py-2 px-3 font-bold text-right">Amount</th>
+                      <th className="py-2 px-3 font-bold text-right">Odometer</th>
+                      <th className="py-2 px-3 font-bold text-center">Mode</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportFuelEntries.slice(0, 8).map((e, idx) => (
+                      <tr
+                        key={e.id || idx}
+                        className={
+                          idx % 2 === 0
+                            ? 'bg-white dark:bg-[#221F30]'
+                            : 'bg-sky-50/70 dark:bg-[#272436]'
+                        }
+                      >
+                        <td className="py-2 px-3 font-medium whitespace-nowrap">{formatDate(e.date, 'DD MMM YY')}</td>
+                        <td className="py-2 px-3 truncate max-w-[180px]">{e.stationName || '—'}</td>
+                        <td className="py-2 px-3 text-right font-mono">{Number(e.quantity || 0).toFixed(2)} L</td>
+                        <td className="py-2 px-3 text-right font-bold text-emerald-700 dark:text-emerald-300">
+                          {formatCurrency(e.amountPaid || 0)}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono">{e.odometer} km</td>
+                        <td className="py-2 px-3 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              e.fillingType === 'Ride Only'
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
+                                : 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200'
+                            }`}
+                          >
+                            {e.fillingType === 'Ride Only' ? 'No Refuel' : (e.fillingType || 'Full')}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {reportFuelEntries.length > 8 && (
+                <p className="text-[11px] text-[#486B8A] dark:text-coastal-sky text-right">
+                  Showing first 8 of {reportFuelEntries.length} rows — click <strong>Download Colorful PDF</strong> for the full statement.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="p-6 text-center rounded-xl bg-[#FAF7EE] dark:bg-[#1A1726] border border-[#E5DEC9] dark:border-[#3A3650] text-xs text-[#486B8A] dark:text-coastal-sky">
+              No fuel or ride logs found in this period yet. Adjust filters or download an empty summary PDF.
+            </div>
+          )}
+
+          {/* Action Footer */}
+          <div className="pt-2 flex items-center justify-end">
+            <button
+              onClick={handleDownloadPDF}
+              className="btn-primary py-3 px-6 text-sm shadow-xl"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Colorful PDF Statement</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

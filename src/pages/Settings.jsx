@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import {
   Settings as SettingsIcon, Moon, Sun, Bell, Car, Info,
   ShieldCheck, Sparkles, Database, Cloud, Mail, Send,
-  RefreshCw, Radio, Download, Upload, History, Copy, CheckCircle2, LogOut
+  RefreshCw, Radio, Download, Upload, Copy, CheckCircle2, LogOut
 } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../context/AuthContext'
@@ -14,7 +14,6 @@ import {
   importAllUserData,
 } from '../lib/firestore'
 import { buildCloudShareUrl } from '../lib/firebase'
-import { restoreBulletPdfData } from '../lib/dataRecovery'
 import {
   getServiceAlertSettings,
   saveServiceAlertSettings,
@@ -47,7 +46,6 @@ const Settings = () => {
   const [cloudConfigInput, setCloudConfigInput] = useState('')
   const [connectingCloud, setConnectingCloud] = useState(false)
   const [syncingCloud, setSyncingCloud] = useState(false)
-  const [restoringBullet, setRestoringBullet] = useState(false)
   const fileInputRef = useRef(null)
 
   const handleCheckOTAUpdate = async () => {
@@ -126,21 +124,6 @@ const Settings = () => {
     if (!url) return
     navigator.clipboard?.writeText(url)
     toast.success('1-Tap Cloud Sync Link copied! Open it on your other device to connect automatically.')
-  }
-
-  const handleRestoreBulletData = async () => {
-    if (!user) return
-    setRestoringBullet(true)
-    try {
-      const res = await restoreBulletPdfData(user.uid)
-      toast.success(
-        `Restored Bullet (TN37CJ8205) profile & ${res.entriesAdded} refuel entries from your PDF statement!`
-      )
-    } catch (err) {
-      toast.error(err.message || 'Could not restore data.')
-    } finally {
-      setRestoringBullet(false)
-    }
   }
 
   const handleExportBackup = async () => {
@@ -556,33 +539,23 @@ const Settings = () => {
         )}
       </div>
 
-      {/* Data Recovery & Portable Backup */}
+      {/* Portable JSON Backup */}
       <div className="card space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <History className="w-5 h-5 text-amber-400" />
-            <h3 className="section-title mb-0">Data Recovery & Portable Backup</h3>
+            <Database className="w-5 h-5 text-brand-500" />
+            <h3 className="section-title mb-0">Portable Backup</h3>
           </div>
           <span className="text-[11px] font-semibold text-storm-500 dark:text-slate-400">
-            Zero-Loss Protection
+            JSON Export / Import
           </span>
         </div>
 
         <p className="text-xs text-storm-600 dark:text-slate-400">
-          Restore your previous Bullet (TN37CJ8205) PDF statement entries or export/import a complete JSON backup across any device.
+          Export or import a portable JSON backup of your own garage logs across any device.
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleRestoreBulletData}
-            disabled={restoringBullet}
-            className="btn-primary text-xs py-2"
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>{restoringBullet ? 'Restoring...' : 'Restore Bullet (TN37CJ8205) PDF Data'}</span>
-          </button>
-
           <button
             type="button"
             onClick={handleExportBackup}

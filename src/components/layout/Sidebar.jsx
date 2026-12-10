@@ -26,8 +26,9 @@ const Sidebar = ({ mobile, onClose }) => {
   const { user, logout } = useAuth()
   const { selectedVehicle } = useVehicle()
   const navigate = useNavigate()
-  const visibleNavItems = isAdminUser(user)
-    ? [...NAV_ITEMS, { path: '/database', icon: Database, label: 'Admin Database' }]
+  const adminMode = isAdminUser(user)
+  const visibleNavItems = adminMode
+    ? [{ path: '/database', icon: Database, label: 'Admin Database' }]
     : NAV_ITEMS
 
   const handleLogout = async () => {
@@ -63,8 +64,8 @@ const Sidebar = ({ mobile, onClose }) => {
         )}
       </div>
 
-      {/* Active Vehicle */}
-      {selectedVehicle && (
+      {/* Active Vehicle (riders only) */}
+      {!adminMode && selectedVehicle && (
         <div className="mx-3 mt-3 p-3 bg-[#FFFDF8] dark:bg-[#272436] rounded-xl border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B]">
           <div className="text-[10px] text-[#E07F5B] dark:text-coastal-peach uppercase font-bold tracking-wider mb-0.5">Active Vehicle</div>
           <div className="text-[#1E293B] dark:text-coastal-cream font-bold text-sm truncate">{selectedVehicle.name}</div>

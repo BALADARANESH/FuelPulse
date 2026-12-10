@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
+import { isAdminUser } from './lib/firestore'
 import Layout from './components/layout/Layout'
 import LoadingSpinner from './components/ui/LoadingSpinner'
 import InstallPrompt from './components/pwa/InstallPrompt'
@@ -29,7 +30,7 @@ const PageFallback = () => (
   </div>
 )
 
-const ProtectedRoute = ({ children }) => {
+const ProtectedRoute = ({ children, adminOnly = false, riderOnly = false }) => {
   const { user, loading } = useAuth()
 
   if (loading) {
@@ -42,6 +43,14 @@ const ProtectedRoute = ({ children }) => {
 
   if (!user || user.isVerified === false) {
     return <Navigate to="/auth" replace />
+  }
+
+  const isAdmin = isAdminUser(user)
+  if (adminOnly && !isAdmin) {
+    return <Navigate to="/" replace />
+  }
+  if (riderOnly && isAdmin) {
+    return <Navigate to="/database" replace />
   }
 
   return (
@@ -68,11 +77,11 @@ const App = () => {
       <Routes>
         <Route path="/auth" element={<AuthPage />} />
 
-        {/* Protected Dashboard & Feature Routes */}
+        {/* Protected Rider Feature Routes */}
         <Route
           path="/"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <Dashboard />
             </ProtectedRoute>
           }
@@ -80,7 +89,7 @@ const App = () => {
         <Route
           path="/vehicles"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <Vehicles />
             </ProtectedRoute>
           }
@@ -88,7 +97,7 @@ const App = () => {
         <Route
           path="/add-fuel"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <AddFuel />
             </ProtectedRoute>
           }
@@ -96,7 +105,7 @@ const App = () => {
         <Route
           path="/trips"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <TripHistory />
             </ProtectedRoute>
           }
@@ -104,7 +113,7 @@ const App = () => {
         <Route
           path="/analytics"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <MileageAnalytics />
             </ProtectedRoute>
           }
@@ -112,7 +121,7 @@ const App = () => {
         <Route
           path="/expenses"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <FuelExpenses />
             </ProtectedRoute>
           }
@@ -120,7 +129,7 @@ const App = () => {
         <Route
           path="/service"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <ServiceMaintenance />
             </ProtectedRoute>
           }
@@ -128,7 +137,7 @@ const App = () => {
         <Route
           path="/stations"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <FuelStations />
             </ProtectedRoute>
           }
@@ -136,7 +145,7 @@ const App = () => {
         <Route
           path="/reports"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <Reports />
             </ProtectedRoute>
           }
@@ -144,7 +153,7 @@ const App = () => {
         <Route
           path="/settings"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <Settings />
             </ProtectedRoute>
           }
@@ -152,7 +161,7 @@ const App = () => {
         <Route
           path="/profile"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute riderOnly>
               <Profile />
             </ProtectedRoute>
           }
@@ -160,7 +169,7 @@ const App = () => {
         <Route
           path="/database"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute adminOnly>
               <AdminDatabase />
             </ProtectedRoute>
           }

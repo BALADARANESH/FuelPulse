@@ -15,8 +15,12 @@ const LoginForm = ({ onSwitchToRegister, onSwitchToForgotPassword }) => {
     setError('')
     setLoading(true)
     try {
-      await login(email, password)
-      toast.success('Welcome back to FuelPulse!')
+      const signedInUser = await login(email, password)
+      if (signedInUser?.isVerified === false) {
+        toast('Verification code sent to your email!', { icon: '🔐' })
+      } else {
+        toast.success('Welcome back to FuelPulse!')
+      }
     } catch (err) {
       console.error(err)
       const code = err.code || ''
