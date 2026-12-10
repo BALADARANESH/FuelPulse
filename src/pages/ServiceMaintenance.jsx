@@ -4,7 +4,7 @@ import { Wrench, Plus, Download, Filter, AlertTriangle, Mail, Send, Bell, CheckC
 import { useAuth } from '../context/AuthContext'
 import { useVehicle } from '../context/VehicleContext'
 import {
-  subscribeServiceRecords, addServiceRecord, updateServiceRecord, deleteServiceRecord
+  subscribeServiceRecords, addServiceRecord, updateServiceRecord, deleteServiceRecord, isAdminUser
 } from '../lib/firestore'
 import { exportServiceRecordsToCSV } from '../lib/csvExport'
 import {
@@ -12,6 +12,8 @@ import {
   sendServiceAlertEmail,
   getMailServerStatus,
   getMailWebhookUrl,
+  formatServiceAlertEmail,
+  buildGmailComposeUrl,
 } from '../lib/emailService'
 import EmailAlertModal from '../components/service/EmailAlertModal'
 import ServiceReminder from '../components/service/ServiceReminder'
@@ -228,45 +230,64 @@ const ServiceMaintenance = () => {
             </div>
           </div>
 
-          {activeVehicle && (
-            <button
-              onClick={async () => {
-                const isMailReady = Boolean(mailServerStatus.configured || getMailWebhookUrl(user?.uid))
-                if (!isMailReady) {
-                  setIsEmailModalOpen(true)
-                  return
-                }
-                const curOdo = Number(activeVehicle.currentOdometer || activeVehicle.initialOdometer || 0)
-                const lastServiceOdo = Number(activeVehicle.lastServiceOdometer || activeVehicle.initialOdometer || 0)
-                const interval = Number(activeVehicle.serviceIntervalKm || 3000)
-                const nextServiceOdo = lastServiceOdo + interval
-                const remaining = nextServiceOdo - curOdo
-
-                const res = await sendServiceAlertEmail({
-                  vehicle: activeVehicle,
-                  currentOdometer: curOdo,
-                  nextServiceOdometer: nextServiceOdo,
-                  remainingKm: remaining,
-                  status: remaining < 0 ? 'overdue' : 'due_soon',
-                  user,
-                  isManual: true,
-                })
-                if (res && !res.sentViaApi) {
-                  setIsEmailModalOpen(true)
-                }
-              }}
-              className="btn-secondary text-xs flex items-center gap-1.5 self-start sm:self-auto"
-            >
-              <Send className="w-3.5 h-3.5 text-electric-500" />
-              <span>Send Test Email Alert</span>
-            </button>
-          )}
+          {activeVehicle && (() => {
+            const curOdo = Number(activeVehicle.currentOdometer || activeVehicle.initialOdometer || 0)
+            const lastRec = records.find((r) => r.vehicleId === activeVehicle.id)
+            const lastServiceOdo = Number(lastRec?.odometer || activeVehicle.lastServiceOdometer || activeVehicle.initialOdometer || 0)
+            const interval = Number(activeVehicle.serviceIntervalKm || 3000)
+            const nextServiceOdo = Number(lastRec?.nextServiceOdometer || (lastServiceOdo + interval))
+            const remaining = nextServiceOdo - curOdo
+            const recipient = user?.email || ''
+            const { subject, bodyText } = formatServiceAlertEmail({
+              vehicle: activeVehicle,
+              currentOdometer: curOdo,
+              nextServiceOdometer: nextServiceOdo,
+              remainingKm: remaining,
+              status: remaining <= 0 ? 'overdue' : 'due_soon',
+              user,
+            })
+            const tapUrl = buildGmailComposeUrl(recipient, subject, bodyText)
+            return (
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <a
+                  href={tapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-secondary text-xs flex items-center gap-1.5"
+                >
+                  <Mail className="w-3.5 h-3.5 text-coastal-blue" />
+                  <span>Tap to Mail</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await sendServiceAlertEmail({
+                      vehicle: activeVehicle,
+                      currentOdometer: curOdo,
+                      nextServiceOdometer: nextServiceOdo,
+                      remainingKm: remaining,
+                      status: remaining <= 0 ? 'overdue' : 'due_soon',
+                      user,
+                      isManual: true,
+                    })
+                    if (res && !res.sentViaApi) {
+                      setIsEmailModalOpen(true)
+                    }
+                  }}
+                  className="btn-primary text-xs flex items-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Send Auto-Alert</span>
+                </button>
+              </div>
+            )
+          })()}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div className="p-3 rounded-xl bg-storm-100/60 dark:bg-storm-900/60 border border-storm-200/80 dark:border-storm-800">
             <span className="text-[10px] text-storm-500 dark:text-slate-500 uppercase font-semibold block">Notification Recipient</span>
-            <span className="font-bold text-storm-900 dark:text-white font-mono">{user?.email || 'baladaranesh.c.s@gmail.com'}</span>
+            <span className="font-bold text-storm-900 dark:text-white font-mono">{user?.email || 'Set email in Settings'}</span>
           </div>
 
           <div className="p-3 rounded-xl bg-storm-100/60 dark:bg-storm-900/60 border border-storm-200/80 dark:border-storm-800">
@@ -275,20 +296,25 @@ const ServiceMaintenance = () => {
           </div>
 
           <div className="p-3 rounded-xl bg-storm-100/60 dark:bg-storm-900/60 border border-storm-200/80 dark:border-storm-800">
-            <span className="text-[10px] text-storm-500 dark:text-slate-500 uppercase font-semibold block">System Status</span>
+            <span className="text-[10px] text-storm-500 dark:text-slate-500 uppercase font-semibold block">Automation Status</span>
             {mailServerStatus.configured || getMailWebhookUrl(user?.uid) ? (
               <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Connected ({getMailWebhookUrl(user?.uid) ? 'Personal Gmail Script' : mailServerStatus.provider})</span>
+                <span>Auto-Delivery Active</span>
               </span>
-            ) : (
+            ) : isAdminUser(user) ? (
               <Link
                 to="/settings"
                 className="font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 mt-0.5"
               >
                 <AlertTriangle className="w-3.5 h-3.5" />
-                <span>Mail Setup Required → Connect in Settings</span>
+                <span>Admin: Finish Server Mail Config →</span>
               </Link>
+            ) : (
+              <span className="font-bold text-coastal-blue dark:text-coastal-sky flex items-center gap-1 mt-0.5">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Monitoring + 1-Tap Mail Ready</span>
+              </span>
             )}
           </div>
         </div>

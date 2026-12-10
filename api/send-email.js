@@ -45,7 +45,8 @@ export default async function handler(req, res) {
         body: JSON.stringify({ to, subject, text }),
       })
       const bodyStr = await resp.text().catch(() => '')
-      if (resp.ok && !bodyStr.includes('<title>Error') && !bodyStr.includes('Sign in')) {
+      const isHtmlError = /<!doctype|<html|<title>Error|Exception:|Sign in/i.test(bodyStr)
+      if (resp.ok && !isHtmlError) {
         return res.status(200).json({ ok: true, configured: true, provider: 'apps-script' })
       }
       if (!brevoKey && !resendKey) {
@@ -53,7 +54,7 @@ export default async function handler(req, res) {
           ok: false,
           configured: true,
           provider: 'apps-script',
-          error: 'Google Apps Script returned an error or needs "Who has access: Anyone" when deployed.',
+          error: 'Google Apps Script returned an error. Ensure it uses `to: data.to` and is deployed with "Who has access: Anyone".',
         })
       }
     }

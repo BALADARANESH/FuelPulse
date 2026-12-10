@@ -198,6 +198,7 @@ const dispatchEmailPayload = async ({
   subject,
   text,
   userId = 'guest',
+  overrideWebhookUrl = '',
   formSubmitFields = {},
   webhookExtra = {},
 }) => {
@@ -206,7 +207,7 @@ const dispatchEmailPayload = async ({
   let apiMessage = ''
   let provider = null
 
-  const savedWebhookUrl = getMailWebhookUrl(userId)
+  const savedWebhookUrl = overrideWebhookUrl?.trim() || getMailWebhookUrl(userId)
 
   try {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
@@ -310,16 +311,17 @@ export const sendServiceAlertEmail = async ({
   stageKey = '',
   user,
   customRecipient = null,
+  overrideWebhookUrl = '',
   isManual = false,
 }) => {
   if (!vehicle) return { success: false, error: 'Vehicle required' }
 
   const settings = getServiceAlertSettings(user?.uid || 'guest')
-  const recipient =
-    customRecipient ||
-    settings.recipientEmail ||
-    user?.email ||
-    'baladaranesh.c.s@gmail.com'
+  const recipient = (customRecipient || settings.recipientEmail || user?.email || '').trim()
+  if (!recipient) {
+    if (isManual) toast.error('Please enter your email address for alerts.')
+    return { success: false, error: 'Recipient email required' }
+  }
 
   const { subject, bodyText } = formatServiceAlertEmail({
     vehicle,
@@ -353,6 +355,7 @@ export const sendServiceAlertEmail = async ({
     subject,
     text: bodyText,
     userId: user?.uid || 'guest',
+    overrideWebhookUrl,
     formSubmitFields: {
       Vehicle: `${vehicle.name} (${vehicle.regNumber?.toUpperCase() || ''})`,
       Odometer: `${currentOdometer} km`,
@@ -386,23 +389,23 @@ export const sendServiceAlertEmail = async ({
   // 3. Record in audit history with real delivery status
   recordAlertSent(user?.uid || 'guest', { ...alertRecord, sentViaApi, provider })
 
-  // 4. Honest In-App Notification Toast
+  // 4. Clean User-Friendly In-App Notification Toast (never expose internal server/key wording to clients)
   if (sentViaApi) {
     toast.success(`Service alert email delivered to ${recipient}!`)
   } else if (needsActivation) {
     toast(
-      `Check Gmail (Inbox/Spam) for FormSubmit's "Activate Form" link for ${recipient}, or tap "Send via Gmail".`,
+      `Check ${recipient} (Inbox/Spam) to confirm 1-time email activation, or tap "Tap to Mail" to send immediately.`,
       { icon: '✉️', duration: 6000 }
     )
-  } else if (remainingKm < 0) {
+  } else if (remainingKm <= 0) {
     toast(
-      `🚨 Service Overdue (${Math.abs(remainingKm)} km). Use "Send via Gmail" to email this alert directly.`,
+      `🚨 Service Overdue (${Math.abs(remainingKm)} km). Tap "Tap to Mail" to email ${recipient}.`,
       { icon: '⚠️', duration: 6000 }
     )
   } else if (isManual) {
     toast(
-      `Server mail isn't configured yet — tap "Send via Gmail" to send immediately.`,
-      { icon: '✉️', duration: 6000 }
+      `Ready to send to ${recipient} — tap "Tap to Mail" to dispatch right now.`,
+      { icon: '✉️', duration: 5000 }
     )
   }
 
@@ -515,23 +518,30 @@ export const openEmailInbox = (email) => {
 }
 
 /**
+ * Build direct Mailto & Gmail URLs (can be used on <a href> so mobile/desktop never popup-block)
+ */
+export const buildMailtoUrl = (recipient, subject, body) =>
+  `mailto:${encodeURIComponent(recipient || '')}?subject=${encodeURIComponent(
+    subject || ''
+  )}&body=${encodeURIComponent(body || '')}`
+
+export const buildGmailComposeUrl = (recipient, subject, body) =>
+  `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+    recipient || ''
+  )}&su=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`
+
+/**
  * Helper to open user's default desktop/mobile email client pre-populated
  */
 export const openMailClient = (recipient, subject, body) => {
-  const mailtoUrl = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(
-    subject
-  )}&body=${encodeURIComponent(body)}`
-  window.open(mailtoUrl, '_blank')
+  window.open(buildMailtoUrl(recipient, subject, body), '_blank')
 }
 
 /**
  * Helper to open Gmail web compose pre-populated
  */
 export const openGmailCompose = (recipient, subject, body) => {
-  const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
-    recipient
-  )}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-  window.open(gmailUrl, '_blank')
+  window.open(buildGmailComposeUrl(recipient, subject, body), '_blank')
 }
 
 const MILESTONE_KEY_PREFIX = 'fuelpulse_milestone_alerts_'

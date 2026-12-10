@@ -12,6 +12,7 @@ import {
   updatePreferences,
   exportAllUserData,
   importAllUserData,
+  isAdminUser,
 } from '../lib/firestore'
 import { buildCloudShareUrl } from '../lib/firebase'
 import { restoreBulletPdfData } from '../lib/dataRecovery'
@@ -20,6 +21,7 @@ import {
   saveServiceAlertSettings,
   sendServiceAlertEmail,
   openGmailCompose,
+  buildGmailComposeUrl,
   formatServiceAlertEmail,
   getMailWebhookUrl,
   saveMailWebhookUrl,
@@ -328,78 +330,104 @@ const Settings = () => {
               className="rounded border-storm-300 dark:border-navy-700 text-electric-600 focus:ring-0"
             />
             <span className="text-xs font-semibold text-storm-800 dark:text-slate-200">
-              Enable automatic service email alerts on ride & refuel logs
+              Enable automatic multi-stage email alerts (500 km · 250 km · 100 km · Overdue) to {alertEmail || user?.email}
             </span>
           </label>
 
-          {/* Automated Mail Access (Free Personal Gmail Apps Script or Vercel Server Key) */}
-          <div className="p-3.5 rounded-xl bg-storm-50 dark:bg-storm-900 border border-storm-200 dark:border-storm-700 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+          {/* Clean Status Banner for Regular Users; Full Server Relay Controls ONLY for Admin */}
+          {!isAdminUser(user) ? (
+            <div className="p-3 rounded-xl bg-coastal-sky/15 dark:bg-[#1B1826] border border-[#A6C8E2] dark:border-[#3A3650] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-[#1E293B] dark:text-coastal-cream">
                 <Mail className="w-4 h-4 text-coastal-blue" />
-                <span className="text-xs font-bold text-storm-900 dark:text-white">
-                  Automated Inbox Mail Delivery
+                <span>
+                  Alerts are configured specifically for <strong>{alertEmail || user?.email}</strong>
                 </span>
               </div>
-              {mailServerStatus.configured || mailWebhookUrl?.trim() ? (
-                <span className="badge-green text-[11px]">
-                  Connected ({mailWebhookUrl?.trim() ? 'Personal Gmail Script' : mailServerStatus.provider})
-                </span>
-              ) : (
-                <span className="badge-yellow text-[11px]">Needs 1-Time Setup</span>
-              )}
+              <span className="badge-green text-[11px]">
+                {mailServerStatus.configured ? 'Auto-Mail Active' : 'Alerts & 1-Tap Mail Ready'}
+              </span>
             </div>
+          ) : (
+            <div className="p-3.5 rounded-xl bg-storm-50 dark:bg-storm-900 border border-storm-200 dark:border-storm-700 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-coastal-blue" />
+                  <span className="text-xs font-bold text-storm-900 dark:text-white">
+                    Admin Global Mail Server Relay (Applies to All Clients)
+                  </span>
+                </div>
+                {mailServerStatus.configured ? (
+                  <span className="badge-green text-[11px]">
+                    Vercel Server Active ({mailServerStatus.provider}) · All Users Covered
+                  </span>
+                ) : mailWebhookUrl?.trim() ? (
+                  <span className="badge-yellow text-[11px]">
+                    Saved on Your Account Only — Add to Vercel for All Users
+                  </span>
+                ) : (
+                  <span className="badge-yellow text-[11px]">Admin Setup Needed for All Users</span>
+                )}
+              </div>
 
-            <p className="text-[11px] text-storm-600 dark:text-slate-400 leading-relaxed">
-              To send real automated emails straight from your Gmail (no spam/errors, free 100 emails/day across all your devices):
-              <br />
-              1. Copy the 5-line script below → open{' '}
-              <a
-                href="https://script.google.com/home/start"
-                target="_blank"
-                rel="noreferrer"
-                className="text-coastal-blue dark:text-coastal-sky underline font-semibold"
-              >
-                script.google.com
-              </a>{' '}
-              → <strong>New project</strong> → paste &amp; save.
-              <br />
-              2. Click <strong>Deploy → New deployment → Web app</strong> → set <em>Who has access</em> to <strong>Anyone</strong> → Authorize → copy the <code className="text-[10px]">/exec</code> URL below &amp; save.
-            </p>
+              <p className="text-[11px] text-storm-600 dark:text-slate-400 leading-relaxed">
+                For every client to get automatic emails at their <strong>own</strong> email with zero setup, add your Apps Script URL (using <code className="text-[10px]">to: data.to</code>) as <code className="text-[10px]">MAIL_WEBHOOK_URL</code> or add a free <code className="text-[10px]">BREVO_API_KEY</code> in{' '}
+                <a
+                  href="https://vercel.com/baladaraneshs-projects/fuel-pulse/settings/environment-variables"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-coastal-blue dark:text-coastal-sky underline font-semibold"
+                >
+                  Vercel Environment Variables →
+                </a>
+              </p>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(GOOGLE_APPS_SCRIPT_SNIPPET)
-                  toast.success('5-line Gmail script copied! Paste it into script.google.com')
-                }}
-                className="btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1.5"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>Copy 5-Line Gmail Script</span>
-              </button>
-              <a
-                href="https://script.google.com/home/start"
-                target="_blank"
-                rel="noreferrer"
-                className="btn-ghost text-[11px] py-1.5 px-2.5 underline"
-              >
-                Open Google Apps Script →
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(GOOGLE_APPS_SCRIPT_SNIPPET)
+                    toast.success('Universal client-ready Apps Script copied!')
+                  }}
+                  className="btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Script</span>
+                </button>
+                {mailWebhookUrl?.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(mailWebhookUrl.trim())
+                      toast.success('Copied /exec URL! Paste in Vercel as MAIL_WEBHOOK_URL and redeploy once.')
+                    }}
+                    className="btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1.5"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Copy /exec URL for Vercel</span>
+                  </button>
+                )}
+                <a
+                  href="https://vercel.com/baladaraneshs-projects/fuel-pulse/settings/environment-variables"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-ghost text-[11px] py-1.5 px-2.5 underline"
+                >
+                  Open Vercel Env Vars →
+                </a>
+              </div>
+
+              <div>
+                <label className="label text-[10px]">Admin Google Apps Script Web App URL (Local Sync)</label>
+                <input
+                  type="url"
+                  value={mailWebhookUrl}
+                  onChange={(e) => setMailWebhookUrl(e.target.value)}
+                  placeholder="https://script.google.com/macros/s/.../exec"
+                  className="input-field font-mono text-xs"
+                />
+              </div>
             </div>
-
-            <div>
-              <label className="label text-[10px]">Personal Gmail Web App URL (synced across PC &amp; Phone)</label>
-              <input
-                type="url"
-                value={mailWebhookUrl}
-                onChange={(e) => setMailWebhookUrl(e.target.value)}
-                placeholder="https://script.google.com/macros/s/.../exec"
-                className="input-field font-mono text-xs"
-              />
-            </div>
-          </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
@@ -410,52 +438,63 @@ const Settings = () => {
               {loading ? 'Saving...' : 'Save Alert Preferences'}
             </button>
 
-            {selectedVehicle && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const activeWebhook = mailWebhookUrl?.trim()
-                    ? saveMailWebhookUrl(user.uid, mailWebhookUrl.trim())
-                    : getMailWebhookUrl(user.uid)
-                  const recipient = alertEmail || user.email || 'baladaranesh.c.s@gmail.com'
-                  const curOdo = Number(selectedVehicle.currentOdometer || selectedVehicle.initialOdometer || 0)
-                  const lastServiceOdo = Number(selectedVehicle.lastServiceOdometer || selectedVehicle.initialOdometer || 0)
-                  const interval = Number(selectedVehicle.serviceIntervalKm || 3000)
-                  const nextServiceOdo = lastServiceOdo + interval
-                  const remaining = nextServiceOdo - curOdo
-                  const status = remaining < 0 ? 'overdue' : 'due_soon'
+            {selectedVehicle && (() => {
+              const recipient = alertEmail || user?.email || ''
+              const curOdo = Number(selectedVehicle.currentOdometer || selectedVehicle.initialOdometer || 0)
+              const lastServiceOdo = Number(selectedVehicle.lastServiceOdometer || selectedVehicle.initialOdometer || 0)
+              const interval = Number(selectedVehicle.serviceIntervalKm || 3000)
+              const nextServiceOdo = lastServiceOdo + interval
+              const remaining = nextServiceOdo - curOdo
+              const status = remaining <= 0 ? 'overdue' : 'due_soon'
+              const { subject, bodyText } = formatServiceAlertEmail({
+                vehicle: selectedVehicle,
+                currentOdometer: curOdo,
+                nextServiceOdometer: nextServiceOdo,
+                remainingKm: remaining,
+                status,
+                user: { ...user, email: recipient },
+              })
+              const tapMailUrl = buildGmailComposeUrl(recipient, subject, bodyText)
 
-                  if (!mailServerStatus.configured && !activeWebhook) {
-                    const { subject, bodyText } = formatServiceAlertEmail({
-                      vehicle: selectedVehicle,
-                      currentOdometer: curOdo,
-                      nextServiceOdometer: nextServiceOdo,
-                      remainingKm: remaining,
-                      status,
-                      user: { ...user, email: recipient },
-                    })
-                    openGmailCompose(recipient, subject, bodyText)
-                    toast('Opened Gmail compose! Paste a Google Apps Script URL above to enable background auto-emails.', { icon: '✉️', duration: 6000 })
-                    return
-                  }
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const typedWebhook = mailWebhookUrl?.trim()
+                        ? saveMailWebhookUrl(user.uid, mailWebhookUrl.trim())
+                        : getMailWebhookUrl(user.uid)
 
-                  await sendServiceAlertEmail({
-                    vehicle: selectedVehicle,
-                    currentOdometer: curOdo,
-                    nextServiceOdometer: nextServiceOdo,
-                    remainingKm: remaining,
-                    status,
-                    user,
-                    customRecipient: recipient,
-                    isManual: true,
-                  })
-                }}
-                className="btn-secondary text-xs py-2 px-4 flex items-center gap-1.5"
-              >
-                <Send className="w-3.5 h-3.5 text-electric-500" />
-                <span>Send Test Alert Email</span>
-              </button>
-            )}
+                      await sendServiceAlertEmail({
+                        vehicle: selectedVehicle,
+                        currentOdometer: curOdo,
+                        nextServiceOdometer: nextServiceOdo,
+                        remainingKm: remaining,
+                        status,
+                        user,
+                        customRecipient: recipient,
+                        overrideWebhookUrl: typedWebhook,
+                        isManual: true,
+                      })
+                    }}
+                    className="btn-secondary text-xs py-2 px-4 flex items-center gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5 text-electric-500" />
+                    <span>Send Auto-Alert Email</span>
+                  </button>
+
+                  <a
+                    href={tapMailUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-secondary text-xs py-2 px-4 flex items-center gap-1.5"
+                  >
+                    <Mail className="w-3.5 h-3.5 text-coastal-blue" />
+                    <span>Tap to Mail</span>
+                  </a>
+                </>
+              )
+            })()}
           </div>
         </form>
       </div>

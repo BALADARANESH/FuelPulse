@@ -7,8 +7,12 @@ import {
 import Modal from '../ui/Modal'
 import Badge from '../ui/Badge'
 import {
-  formatServiceAlertEmail, sendServiceAlertEmail, openMailClient, openGmailCompose
+  formatServiceAlertEmail,
+  sendServiceAlertEmail,
+  buildMailtoUrl,
+  buildGmailComposeUrl,
 } from '../../lib/emailService'
+import { isAdminUser } from '../../lib/firestore'
 import { formatDistance } from '../../lib/formatters'
 import toast from 'react-hot-toast'
 
@@ -34,7 +38,7 @@ const EmailAlertModal = ({
   const absRemaining = Math.abs(remainingKm)
 
   const [recipient, setRecipient] = useState(
-    user?.email || 'baladaranesh.c.s@gmail.com'
+    user?.email || ''
   )
   const [sending, setSending] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -48,6 +52,8 @@ const EmailAlertModal = ({
     status: isOverdue ? 'overdue' : 'due_soon',
     user: { ...user, email: recipient },
   })
+  const gmailHref = buildGmailComposeUrl(recipient, subject, bodyText)
+  const mailtoHref = buildMailtoUrl(recipient, subject, bodyText)
 
   const handleSend = async () => {
     setSending(true)
@@ -181,18 +187,24 @@ const EmailAlertModal = ({
           <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-800 dark:text-amber-300 space-y-2">
             <p className="font-semibold">
               {dispatchInfo.needsActivation
-                ? '1-Time Activation Required for FormSubmit'
-                : 'Automated Background Mail Needs Key'}
+                ? `1-Time Confirmation Sent to ${recipient}`
+                : `Instant 1-Tap Mail Ready for ${recipient}`}
             </p>
-            <p>{dispatchInfo.message}</p>
-            <Link
-              to="/settings"
-              onClick={onClose}
-              className="inline-flex items-center gap-1.5 font-bold underline text-coastal-blue dark:text-coastal-sky"
-            >
-              <SettingsIcon className="w-3.5 h-3.5" />
-              <span>Open Settings → Connect Personal Gmail Script</span>
-            </Link>
+            <p>
+              {dispatchInfo.needsActivation
+                ? `Check ${recipient} (Inbox or Spam) once to confirm automated alerts, or tap "Tap to Mail (Gmail)" right below.`
+                : `Tap "Tap to Mail (Gmail)" or "Mail App" below to send this alert straight to ${recipient}.`}
+            </p>
+            {isAdminUser(user) && (
+              <Link
+                to="/settings"
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 font-bold underline text-coastal-blue dark:text-coastal-sky"
+              >
+                <SettingsIcon className="w-3.5 h-3.5" />
+                <span>Admin: Open Mail Relay Settings →</span>
+              </Link>
+            )}
           </div>
         )}
 
@@ -206,25 +218,25 @@ const EmailAlertModal = ({
             Close
           </button>
 
-          <button
-            type="button"
-            onClick={() => openGmailCompose(recipient, subject, bodyText)}
+          <a
+            href={gmailHref}
+            target="_blank"
+            rel="noopener noreferrer"
             className="btn-secondary text-xs flex items-center justify-center gap-1.5"
-            title="Compose this alert in Gmail"
+            title="Tap to compose and send this alert in Gmail"
           >
             <Mail className="w-3.5 h-3.5 text-coastal-blue" />
-            <span>Send via Gmail</span>
-          </button>
+            <span>Tap to Mail (Gmail)</span>
+          </a>
 
-          <button
-            type="button"
-            onClick={handleOpenClient}
+          <a
+            href={mailtoHref}
             className="btn-secondary text-xs flex items-center justify-center gap-1.5"
             title="Open in your default email software (Gmail, Outlook, Mail app)"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             <span>Mail App</span>
-          </button>
+          </a>
 
           <button
             type="button"

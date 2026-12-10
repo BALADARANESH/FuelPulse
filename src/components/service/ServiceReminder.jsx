@@ -4,6 +4,7 @@ import {
   Clock, Mail, Send
 } from 'lucide-react'
 import { formatDistance, formatDate } from '../../lib/formatters'
+import { formatServiceAlertEmail, buildGmailComposeUrl } from '../../lib/emailService'
 import Badge from '../ui/Badge'
 import EmailAlertModal from './EmailAlertModal'
 import { useAuth } from '../../context/AuthContext'
@@ -46,6 +47,16 @@ const ServiceReminder = ({
   }
 
   const IconComponent = icon
+  const recipient = user?.email || ''
+  const { subject: alertSubject, bodyText: alertBody } = formatServiceAlertEmail({
+    vehicle,
+    currentOdometer: currentOdo,
+    nextServiceOdometer: nextServiceOdo,
+    remainingKm,
+    status: status === 'red' ? 'overdue' : 'due_soon',
+    user,
+  })
+  const tapToMailHref = buildGmailComposeUrl(recipient, alertSubject, alertBody)
 
   const borderClasses = {
     green: 'border-emerald-500/30 bg-emerald-500/5',
@@ -79,22 +90,35 @@ const ServiceReminder = ({
               </div>
             </div>
 
-            {/* Quick Email Alert Button */}
-            <button
-              type="button"
-              onClick={() => setIsEmailModalOpen(true)}
-              className={`self-start sm:self-auto px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm ${
-                status === 'red'
-                  ? 'bg-red-600 hover:bg-red-700 text-white animate-bounce'
-                  : status === 'yellow'
-                  ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                  : 'bg-storm-200 dark:bg-storm-800 text-storm-700 dark:text-slate-200 hover:bg-storm-300 dark:hover:bg-storm-700'
-              }`}
-              title="Preview and dispatch email alert to driver"
-            >
-              <Mail className="w-3.5 h-3.5" />
-              <span>{status === 'red' ? '🚨 Send Overdue Email' : status === 'yellow' ? '✉️ Send Due Soon Email' : '✉️ Service Email Alert'}</span>
-            </button>
+            {/* Quick Email Alert & 1-Tap Mail Buttons */}
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <a
+                href={tapToMailHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-[#FFFDF8] dark:bg-[#272436] border border-[#A6C8E2] dark:border-coastal-blue/50 text-[#225073] dark:text-coastal-sky hover:bg-coastal-sky/20 shadow-[0_2px_0_#C9DCEB] dark:shadow-[0_2px_0_#12101B] transition-all"
+                title={`Tap to open email ready to send to ${recipient || 'your inbox'}`}
+              >
+                <Send className="w-3.5 h-3.5 text-coastal-blue" />
+                <span>Tap to Mail</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setIsEmailModalOpen(true)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm ${
+                  status === 'red'
+                    ? 'bg-red-600 hover:bg-red-700 text-white animate-bounce'
+                    : status === 'yellow'
+                    ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                    : 'bg-storm-200 dark:bg-storm-800 text-storm-700 dark:text-slate-200 hover:bg-storm-300 dark:hover:bg-storm-700'
+                }`}
+                title="Preview and send automated email alert"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>{status === 'red' ? '🚨 Overdue Alert' : status === 'yellow' ? '✉️ Due Soon Alert' : '✉️ Auto Alert'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Milestone Stats */}
