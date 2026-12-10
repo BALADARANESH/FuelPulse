@@ -15,7 +15,7 @@ import {
 } from '../lib/firestore'
 import { restoreBulletPdfData } from '../lib/dataRecovery'
 import toast from 'react-hot-toast'
-import { calculateMileageMetrics } from '../lib/mileageEngine'
+import { calculateMileageMetrics, estimateRemainingFuelRange } from '../lib/mileageEngine'
 import { formatCurrency, formatDistance, formatQuantity, formatMileage } from '../lib/formatters'
 import StatCard from '../components/ui/StatCard'
 import ThreeDHeroBanner from '../components/ui/ThreeDHeroBanner'
@@ -100,6 +100,10 @@ const Dashboard = () => {
   // Calculate metrics using MileageEngine
   const mileageMetrics = useMemo(() => {
     return calculateMileageMetrics(filteredFuelEntries, targetVehicle)
+  }, [filteredFuelEntries, targetVehicle])
+
+  const fuelRangeEstimate = useMemo(() => {
+    return estimateRemainingFuelRange(filteredFuelEntries, targetVehicle)
   }, [filteredFuelEntries, targetVehicle])
 
   // Additional stats: Current month vs previous month expenses
@@ -271,6 +275,7 @@ const Dashboard = () => {
         vehicle={targetVehicle}
         metrics={mileageMetrics}
         effectiveDistance={effectiveDistance}
+        fuelRangeEstimate={fuelRangeEstimate}
       />
 
       {/* Service Due Reminder Banner if Active Vehicle */}

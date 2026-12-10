@@ -181,6 +181,10 @@ const FuelEntryTable = ({
           <tbody className="divide-y divide-storm-200/60 dark:divide-storm-700/50 text-storm-700 dark:text-slate-300">
             {sorted.map((entry) => {
               const v = vehicleMap[entry.vehicleId]
+              const isNoRefuel =
+                entry.entryMode === 'no_refuel' ||
+                entry.fillingType === 'no_refuel' ||
+                (Number(entry.quantity) === 0 && Number(entry.amountPaid) === 0)
               return (
                 <tr key={entry.id} className="hover:bg-storm-50/70 dark:hover:bg-storm-800/40 transition-colors">
                   <td className="py-3 px-3.5 whitespace-nowrap font-medium text-storm-900 dark:text-white">
@@ -198,21 +202,27 @@ const FuelEntryTable = ({
                   </td>
                   <td className="py-3 px-3">
                     <div className="font-semibold text-storm-900 dark:text-white truncate max-w-[150px]">
-                      {entry.stationName || 'Fuel Station'}
+                      {isNoRefuel ? 'On Existing Tank Fuel' : entry.stationName || 'Fuel Station'}
                     </div>
-                    <div className="text-[11px] text-storm-500 dark:text-slate-400">{entry.brand || entry.fuelType}</div>
+                    <div className="text-[11px] text-storm-500 dark:text-slate-400">
+                      {isNoRefuel ? 'No Refuel Ride' : entry.brand || entry.fuelType}
+                    </div>
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap font-bold text-storm-800 dark:text-slate-200">
-                    {formatQuantity(entry.quantity, entry.fuelType)}
+                    {isNoRefuel ? <span className="text-storm-500 dark:text-slate-400">No Refuel</span> : formatQuantity(entry.quantity, entry.fuelType)}
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400">
-                    {formatCurrency(entry.amountPaid)}
+                    {isNoRefuel ? <span className="text-storm-500 dark:text-slate-400">₹0</span> : formatCurrency(entry.amountPaid)}
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap font-mono text-storm-700 dark:text-slate-300">
                     {formatDistance(entry.odometer)}
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap">
-                    {entry.mileage > 0 ? (
+                    {isNoRefuel ? (
+                      <span className="font-bold text-coastal-blue dark:text-coastal-sky font-mono text-xs">
+                        +{formatDistance(entry.computedDistance || entry.distance || 0)}
+                      </span>
+                    ) : entry.mileage > 0 ? (
                       <div>
                         <span className="font-bold text-amber-500 dark:text-amber-400 font-mono text-xs">
                           {formatMileage(entry.mileage, entry.fuelType)}
@@ -228,8 +238,8 @@ const FuelEntryTable = ({
                     )}
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap">
-                    <Badge variant={entry.fillingType === 'full' ? 'green' : 'blue'}>
-                      {entry.fillingType === 'full' ? 'Full Tank' : entry.fillingType}
+                    <Badge variant={isNoRefuel ? 'yellow' : entry.fillingType === 'full' ? 'green' : 'blue'}>
+                      {isNoRefuel ? 'No Refuel' : entry.fillingType === 'full' ? 'Full Tank' : entry.fillingType}
                     </Badge>
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap">

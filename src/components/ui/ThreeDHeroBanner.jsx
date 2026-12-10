@@ -80,7 +80,7 @@ export const ThreeDCrest = () => {
 /**
  * Interactive 3D Isometric Telemetry Card for Dashboard
  */
-const ThreeDHeroBanner = ({ vehicle, metrics, effectiveDistance }) => {
+const ThreeDHeroBanner = ({ vehicle, metrics, effectiveDistance, fuelRangeEstimate = null }) => {
   const surfaceRef = useRef(null)
 
   const handleMouseMove = (e) => {
@@ -178,6 +178,28 @@ const ThreeDHeroBanner = ({ vehicle, metrics, effectiveDistance }) => {
                   </span>
                 </div>
               </div>
+
+              {fuelRangeEstimate && (
+                <div className="px-3.5 py-2 rounded-2xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#F4BAA3] dark:border-[#F4BAA3]/45 shadow-[0_3px_0_#E6C5B8] dark:shadow-[0_3px_0_#110F18] flex items-center gap-2.5">
+                  <div className="w-8 h-2.5 rounded-full bg-[#E6DFCF] dark:bg-[#2E2A3E] overflow-hidden shadow-inner flex-shrink-0">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${fuelRangeEstimate.percentLeft}%`,
+                        background: fuelRangeEstimate.percentLeft <= 20 ? '#EF4444' : 'linear-gradient(90deg, #619DC6, #F4BAA3)',
+                      }}
+                    />
+                  </div>
+                  <div className="text-left">
+                    <span className="block text-[10px] uppercase font-bold text-[#7A321A] dark:text-[#F4BAA3]">
+                      Est. Range Left
+                    </span>
+                    <span className="font-mono font-black text-xs text-[#1E293B] dark:text-[#F4F0E2]">
+                      ~{fuelRangeEstimate.remainingRangeKm} km ({fuelRangeEstimate.percentLeft}%)
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

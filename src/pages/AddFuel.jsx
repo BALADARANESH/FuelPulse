@@ -188,6 +188,7 @@ const AddFuel = () => {
           vehicles={vehicles}
           selectedVehicle={selectedVehicle}
           fuelStations={stations}
+          fuelEntries={fuelEntries}
           onSubmit={handleCreateEntry}
           onCancel={() => setIsAddModalOpen(false)}
           isLoading={actionLoading}
@@ -207,6 +208,7 @@ const AddFuel = () => {
             selectedVehicle={selectedVehicle}
             initialData={editingEntry}
             fuelStations={stations}
+            fuelEntries={fuelEntries}
             onSubmit={handleUpdateEntry}
             onCancel={() => setEditingEntry(null)}
             isLoading={actionLoading}

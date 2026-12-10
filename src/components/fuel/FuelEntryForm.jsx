@@ -5,8 +5,9 @@ import {
   AlertTriangle, Check, Layers, Plus, RotateCcw, AlertCircle
 } from 'lucide-react'
 import {
-  INDIAN_FUEL_BRANDS, FUEL_TYPES, PAYMENT_METHODS, formatNumber, formatDistance
+  INDIAN_FUEL_BRANDS, FUEL_TYPES, PAYMENT_METHODS, formatNumber, formatDistance, formatCurrency
 } from '../../lib/formatters'
+import { estimateRemainingFuelRange } from '../../lib/mileageEngine'
 import { uploadFile } from '../../lib/storage'
 import { useAuth } from '../../context/AuthContext'
 import { checkAndTriggerServiceAlert } from '../../lib/emailService'
@@ -35,6 +36,7 @@ const FuelEntryForm = ({
   selectedVehicle = null,
   initialData = null,
   fuelStations = [],
+  fuelEntries = [],
   onSubmit,
   onCancel,
   isLoading = false,
@@ -45,6 +47,15 @@ const FuelEntryForm = ({
   )
 
   const activeVehicle = vehicles.find((v) => v.id === vehicleId) || selectedVehicle
+
+  // Entry type: 'refuel' (bought fuel + km) vs 'no_refuel' (traveled on existing tank fuel, no 0 required)
+  const [entryMode, setEntryMode] = useState(() =>
+    initialData?.entryMode === 'no_refuel' ||
+    initialData?.fillingType === 'no_refuel' ||
+    (initialData && Number(initialData.quantity) === 0 && Number(initialData.amountPaid) === 0)
+      ? 'no_refuel'
+      : 'refuel'
+  )
 
   // Calculation mode: 'amount' (Method A) vs 'quantity' (Method B)
   const [calcMode, setCalcMode] = useState('amount')
@@ -219,7 +230,15 @@ const FuelEntryForm = ({
   }, [activeVehicle, odometer, prevKnownOdometer])
 
   const tankCapacity = activeVehicle?.tankCapacity || 0
-  const isOverCapacity = tankCapacity > 0 && parseFloat(quantity) > tankCapacity
+  const isOverCapacity = entryMode === 'refuel' && tankCapacity > 0 && parseFloat(quantity) > tankCapacity
+
+  const rangeEstimate = useMemo(() => {
+    return estimateRemainingFuelRange(
+      fuelEntries,
+      activeVehicle,
+      initialData ? 0 : calculatedTripKm
+    )
+  }, [fuelEntries, activeVehicle, initialData, calculatedTripKm])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -230,19 +249,53 @@ const FuelEntryForm = ({
       return
     }
 
-    const q = parseFloat(quantity)
-    const a = parseFloat(amountPaid)
-    const p = parseFloat(pricePerUnit)
     const o = parseFloat(odometer)
     const tripKm = calculatedTripKm
 
-    if (!q || q <= 0 || !a || a <= 0 || !p || p <= 0) {
-      setError('Please enter valid fuel quantity, amount, and price.')
+    if (isNaN(o) || o < 0) {
+      setError('Please provide a valid odometer reading or distance ridden.')
       return
     }
 
-    if (isNaN(o) || o < 0) {
-      setError('Please provide a valid odometer reading or distance ridden.')
+    if (entryMode === 'no_refuel') {
+      if (tripKm <= 0 && o <= prevKnownOdometer) {
+        setError('Please enter how many kilometers you rode (e.g. 20 km).')
+        return
+      }
+      try {
+        await onSubmit({
+          vehicleId,
+          date: new Date(date).toISOString(),
+          entryMode: 'no_refuel',
+          fuelType,
+          stationName: 'On Existing Tank Fuel',
+          brand: 'No Refuel Ride',
+          pricePerUnit: 0,
+          quantity: 0,
+          amountPaid: 0,
+          odometer: o,
+          distance: tripKm,
+          fillingType: 'no_refuel',
+          paymentMethod: 'N/A',
+          notes: notes.trim() || `Rode +${tripKm} km without refuelling`,
+          receiptURL: '',
+        })
+        if (activeVehicle) {
+          checkAndTriggerServiceAlert(activeVehicle, o, user)
+        }
+      } catch (err) {
+        console.error(err)
+        setError(err.message || 'Failed to record ride distance.')
+      }
+      return
+    }
+
+    const q = parseFloat(quantity)
+    const a = parseFloat(amountPaid)
+    const p = parseFloat(pricePerUnit)
+
+    if (!q || q <= 0 || !a || a <= 0 || !p || p <= 0) {
+      setError('Please enter valid fuel quantity, amount, and price — or switch to "Ride Without Refuel".')
       return
     }
 
@@ -264,6 +317,7 @@ const FuelEntryForm = ({
       await onSubmit({
         vehicleId,
         date: new Date(date).toISOString(),
+        entryMode: 'refuel',
         fuelType,
         stationName,
         brand,
@@ -327,191 +381,270 @@ const FuelEntryForm = ({
         </div>
       </div>
 
-      {/* Fuel Station & Brand */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label className="label">Fuel Brand</label>
-          <select
-            value={brand}
-            onChange={(e) => setBrand(e.target.value)}
-            className="input-field"
-          >
-            {INDIAN_FUEL_BRANDS.map((b) => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </select>
-        </div>
+      {/* Log Type Switcher: Refuel vs Traveled Without Refuelling */}
+      <div className="p-2 rounded-2xl bg-[#F4F0E2] dark:bg-[#1B1826] border border-[#DFD7C4] dark:border-[#3A3650] shadow-inner grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setEntryMode('refuel')
+            if (fillingType === 'no_refuel') setFillingType('full')
+            setError('')
+          }}
+          className={`p-3 rounded-xl text-left transition-all border ${
+            entryMode === 'refuel'
+              ? 'bg-[#FFFDF8] dark:bg-[#2E2A3E] border-coastal-blue shadow-[0_4px_0_#C9DCEB] dark:shadow-[0_4px_0_#12101B] text-[#1E293B] dark:text-coastal-cream'
+              : 'border-transparent text-[#486B8A] dark:text-coastal-sky/75 hover:bg-white/50 dark:hover:bg-[#272436]'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-bold text-xs">
+            <Fuel className="w-4 h-4 text-coastal-blue" />
+            <span>Refuel + Ride</span>
+          </div>
+          <p className="text-[10px] opacity-80 mt-0.5">Bought petrol/fuel &amp; log km</p>
+        </button>
 
-        <div>
-          <label className="label">Fuel Station / Petrol Bunk</label>
-          {fuelStations.length > 0 ? (
-            <input
-              type="text"
-              list="stations-list"
-              value={stationName}
-              onChange={handleStationSelect}
-              placeholder="e.g. Indian Oil COCO, Ring Rd"
-              className="input-field"
-            />
-          ) : (
-            <input
-              type="text"
-              value={stationName}
-              onChange={(e) => setStationName(e.target.value)}
-              placeholder="e.g. Indian Oil COCO, Ring Rd"
-              className="input-field"
-            />
-          )}
-          <datalist id="stations-list">
-            {fuelStations.map((s) => (
-              <option key={s.id} value={s.name}>{s.brand} - {s.location || s.city}</option>
-            ))}
-          </datalist>
-        </div>
-
-        <div>
-          <label className="label">Fuel Type</label>
-          <select
-            value={fuelType}
-            onChange={(e) => setFuelType(e.target.value)}
-            className="input-field"
-          >
-            {FUEL_TYPES.map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-          </select>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setEntryMode('no_refuel')
+            setOdoMode('trip')
+            setError('')
+          }}
+          className={`p-3 rounded-xl text-left transition-all border ${
+            entryMode === 'no_refuel'
+              ? 'bg-[#FFFDF8] dark:bg-[#2E2A3E] border-[#E07F5B] shadow-[0_4px_0_#E6C5B8] dark:shadow-[0_4px_0_#12101B] text-[#1E293B] dark:text-coastal-cream'
+              : 'border-transparent text-[#486B8A] dark:text-coastal-sky/75 hover:bg-white/50 dark:hover:bg-[#272436]'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-bold text-xs">
+            <Gauge className="w-4 h-4 text-[#E07F5B] dark:text-coastal-peach" />
+            <span>Ride Without Refuel</span>
+          </div>
+          <p className="text-[10px] opacity-80 mt-0.5">Log km covered on existing fuel</p>
+        </button>
       </div>
 
-      {/* Filling Type */}
-      <div>
-        <label className="label">Filling Type (Important for Mileage)</label>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {FILLING_TYPES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => handleFillingTypeChange(t.id)}
-              className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                fillingType === t.id
-                  ? 'bg-electric-500/15 border-electric-500 text-electric-600 dark:text-electric-300 font-bold shadow-sm'
-                  : 'bg-storm-50 dark:bg-storm-900 border-storm-200 dark:border-storm-700/80 text-storm-700 dark:text-slate-300 hover:bg-storm-100 dark:hover:bg-storm-800'
-              }`}
-            >
-              {fillingType === t.id && <Check className="w-3.5 h-3.5 text-electric-500" />}
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </div>
-        <p className="text-[11px] text-storm-500 dark:text-slate-400 mt-1">
-          Full Tank fills are used to calculate high-accuracy full-to-full mileage.
-        </p>
-      </div>
-
-      {/* Entry Mode Toggle (Method A vs Method B) */}
-      <div className="p-3 bg-storm-50/70 dark:bg-storm-900/60 rounded-xl border border-storm-200 dark:border-storm-700/60">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-semibold text-storm-700 dark:text-slate-300">Entry Mode</span>
-          <div className="flex items-center gap-1 bg-white dark:bg-storm-800 p-1 rounded-lg border border-storm-200 dark:border-storm-700 text-xs">
-            <button
-              type="button"
-              onClick={() => setCalcMode('amount')}
-              className={`px-2.5 py-0.5 rounded-md transition-colors ${
-                calcMode === 'amount'
-                  ? 'bg-electric-600 text-white font-medium shadow-sm'
-                  : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
-              }`}
-            >
-              Method A (Enter ₹)
-            </button>
-            <button
-              type="button"
-              onClick={() => setCalcMode('quantity')}
-              className={`px-2.5 py-0.5 rounded-md transition-colors ${
-                calcMode === 'quantity'
-                  ? 'bg-electric-600 text-white font-medium shadow-sm'
-                  : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
-              }`}
-            >
-              Method B (Enter Qty)
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="label">
-              Fuel Price (₹ / {fuelType === 'CNG' ? 'kg' : fuelType === 'Electric' ? 'kWh' : 'L'}) *
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              required
-              value={pricePerUnit}
-              onChange={(e) => handlePriceChange(e.target.value)}
-              placeholder="102.50"
-              className="input-field"
-            />
-          </div>
-
-          <div>
-            <label className="label">
-              Total Amount (₹) * {calcMode === 'amount' && '(Primary)'}
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              required
-              value={amountPaid}
-              onChange={(e) => {
-                setCalcMode('amount')
-                handleAmountChange(e.target.value)
-              }}
-              placeholder="e.g. 1500"
-              className="input-field font-bold text-storm-900 dark:text-white"
-            />
-          </div>
-
-          <div>
-            <label className="label">
-              Quantity ({fuelType === 'CNG' ? 'kg' : fuelType === 'Electric' ? 'kWh' : 'L'}) * {calcMode === 'quantity' && '(Primary)'}
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              required
-              value={quantity}
-              onChange={(e) => {
-                setCalcMode('quantity')
-                handleQuantityChange(e.target.value)
-              }}
-              placeholder="e.g. 14.63"
-              className="input-field font-bold text-storm-900 dark:text-white"
-            />
-          </div>
-        </div>
-
-        {/* Capacity Warning */}
-        {isOverCapacity && (
-          <div className="mt-3 p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-300 text-xs flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+      {/* Live Remaining Fuel Range Indicator (especially helpful for Ride Without Refuel) */}
+      {rangeEstimate && (
+        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#FFFDF8] via-[#FAF2EB] to-[#E9F2F9] dark:from-[#272436] dark:via-[#242034] dark:to-[#1E2634] border border-[#DFD7C4] dark:border-[#3E3956] shadow-[0_4px_0_#DDD4C1] dark:shadow-[0_4px_0_#110F18] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#1E293B] dark:text-coastal-cream flex items-center gap-1.5">
+              <Fuel className="w-3.5 h-3.5 text-[#E07F5B]" />
               <span>
-                Quantity ({quantity} L) exceeds tank capacity ({tankCapacity} L).
+                Last Fill: {formatCurrency(rangeEstimate.lastFillAmount)} ({rangeEstimate.lastFillQty} L ≈ {rangeEstimate.estimatedRangeKm} km range)
               </span>
-            </div>
-            <label className="flex items-center gap-1.5 cursor-pointer font-bold">
-              <input
-                type="checkbox"
-                checked={capacityWarningConfirmed}
-                onChange={(e) => setCapacityWarningConfirmed(e.target.checked)}
-                className="rounded border-storm-300 dark:border-navy-700 text-electric-600 focus:ring-0"
-              />
-              <span>Confirm Exception</span>
-            </label>
+            </span>
+            <span className="font-mono font-black text-coastal-blue dark:text-coastal-peach">
+              ~{rangeEstimate.remainingRangeKm} km remaining ({rangeEstimate.percentLeft}%)
+            </span>
           </div>
-        )}
-      </div>
+          <div className="w-full h-2.5 rounded-full bg-[#DFD7C4]/70 dark:bg-[#161320] overflow-hidden shadow-inner">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${rangeEstimate.percentLeft}%`,
+                background:
+                  rangeEstimate.percentLeft <= 20
+                    ? 'linear-gradient(90deg, #E07F5B, #EF4444)'
+                    : 'linear-gradient(90deg, #619DC6, #F4BAA3)',
+              }}
+            />
+          </div>
+          <p className="text-[11px] text-[#486B8A] dark:text-coastal-sky">
+            Covered since fill: <strong>{rangeEstimate.riddenSinceFillKm} km</strong> (at ~{rangeEstimate.mileageUsed} km/L). No need to enter 0 for fuel!
+          </p>
+        </div>
+      )}
+
+      {/* Fuel Station, Brand & Filling Inputs (hidden when Ride Without Refuel) */}
+      {entryMode === 'refuel' && (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="label">Fuel Brand</label>
+              <select
+                value={brand}
+                onChange={(e) => setBrand(e.target.value)}
+                className="input-field"
+              >
+                {INDIAN_FUEL_BRANDS.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="label">Fuel Station / Petrol Bunk</label>
+              {fuelStations.length > 0 ? (
+                <input
+                  type="text"
+                  list="stations-list"
+                  value={stationName}
+                  onChange={handleStationSelect}
+                  placeholder="e.g. Indian Oil COCO, Ring Rd"
+                  className="input-field"
+                />
+              ) : (
+                <input
+                  type="text"
+                  value={stationName}
+                  onChange={(e) => setStationName(e.target.value)}
+                  placeholder="e.g. Indian Oil COCO, Ring Rd"
+                  className="input-field"
+                />
+              )}
+              <datalist id="stations-list">
+                {fuelStations.map((s) => (
+                  <option key={s.id} value={s.name}>{s.brand} - {s.location || s.city}</option>
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label className="label">Fuel Type</label>
+              <select
+                value={fuelType}
+                onChange={(e) => setFuelType(e.target.value)}
+                className="input-field"
+              >
+                {FUEL_TYPES.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Filling Type */}
+          <div>
+            <label className="label">Filling Type (Important for Mileage)</label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {FILLING_TYPES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleFillingTypeChange(t.id)}
+                  className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                    fillingType === t.id
+                      ? 'bg-electric-500/15 border-electric-500 text-electric-600 dark:text-electric-300 font-bold shadow-sm'
+                      : 'bg-storm-50 dark:bg-storm-900 border-storm-200 dark:border-storm-700/80 text-storm-700 dark:text-slate-300 hover:bg-storm-100 dark:hover:bg-storm-800'
+                  }`}
+                >
+                  {fillingType === t.id && <Check className="w-3.5 h-3.5 text-electric-500" />}
+                  <span>{t.label}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-storm-500 dark:text-slate-400 mt-1">
+              Full Tank fills are used to calculate high-accuracy full-to-full mileage.
+            </p>
+          </div>
+
+          {/* Entry Mode Toggle (Method A vs Method B) */}
+          <div className="p-3 bg-storm-50/70 dark:bg-storm-900/60 rounded-xl border border-storm-200 dark:border-storm-700/60">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-semibold text-storm-700 dark:text-slate-300">Entry Mode</span>
+              <div className="flex items-center gap-1 bg-white dark:bg-storm-800 p-1 rounded-lg border border-storm-200 dark:border-storm-700 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setCalcMode('amount')}
+                  className={`px-2.5 py-0.5 rounded-md transition-colors ${
+                    calcMode === 'amount'
+                      ? 'bg-electric-600 text-white font-medium shadow-sm'
+                      : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
+                  }`}
+                >
+                  Method A (Enter ₹)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCalcMode('quantity')}
+                  className={`px-2.5 py-0.5 rounded-md transition-colors ${
+                    calcMode === 'quantity'
+                      ? 'bg-electric-600 text-white font-medium shadow-sm'
+                      : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
+                  }`}
+                >
+                  Method B (Enter Qty)
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="label">
+                  Fuel Price (₹ / {fuelType === 'CNG' ? 'kg' : fuelType === 'Electric' ? 'kWh' : 'L'}) *
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required={entryMode === 'refuel'}
+                  value={pricePerUnit}
+                  onChange={(e) => handlePriceChange(e.target.value)}
+                  placeholder="102.50"
+                  className="input-field"
+                />
+              </div>
+
+              <div>
+                <label className="label">
+                  Total Amount (₹) * {calcMode === 'amount' && '(Primary)'}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required={entryMode === 'refuel'}
+                  value={amountPaid}
+                  onChange={(e) => {
+                    setCalcMode('amount')
+                    handleAmountChange(e.target.value)
+                  }}
+                  placeholder="e.g. 1500"
+                  className="input-field font-bold text-storm-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="label">
+                  Quantity ({fuelType === 'CNG' ? 'kg' : fuelType === 'Electric' ? 'kWh' : 'L'}) * {calcMode === 'quantity' && '(Primary)'}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required={entryMode === 'refuel'}
+                  value={quantity}
+                  onChange={(e) => {
+                    setCalcMode('quantity')
+                    handleQuantityChange(e.target.value)
+                  }}
+                  placeholder="e.g. 14.63"
+                  className="input-field font-bold text-storm-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            {/* Capacity Warning */}
+            {isOverCapacity && (
+              <div className="mt-3 p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-300 text-xs flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                  <span>
+                    Quantity ({quantity} L) exceeds tank capacity ({tankCapacity} L).
+                  </span>
+                </div>
+                <label className="flex items-center gap-1.5 cursor-pointer font-bold">
+                  <input
+                    type="checkbox"
+                    checked={capacityWarningConfirmed}
+                    onChange={(e) => setCapacityWarningConfirmed(e.target.checked)}
+                    className="rounded border-storm-300 dark:border-navy-700 text-electric-600 focus:ring-0"
+                  />
+                  <span>Confirm Exception</span>
+                </label>
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {/* DUAL ODOMETER & DISTANCE RIDDEN ENTRY */}
       <div className="p-3.5 bg-storm-100/70 dark:bg-storm-900/70 rounded-2xl border border-storm-200 dark:border-storm-700/80 space-y-3">
@@ -681,35 +814,37 @@ const FuelEntryForm = ({
         </div>
       </div>
 
-      {/* Payment & Receipt */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="label">Payment Method</label>
-          <select
-            value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value)}
-            className="input-field"
-          >
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-          </select>
-        </div>
+      {/* Payment & Receipt (only when refueling) */}
+      {entryMode === 'refuel' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="label">Payment Method</label>
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              className="input-field"
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          </div>
 
-        <div>
-          <label className="label">Receipt Photo (Optional)</label>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => {
-              if (e.target.files && e.target.files[0]) {
-                setReceiptFile(e.target.files[0])
-              }
-            }}
-            className="input-field file:mr-3 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-xs file:bg-storm-200 dark:file:bg-storm-700 file:text-storm-900 dark:file:text-white text-xs"
-          />
+          <div>
+            <label className="label">Receipt Photo (Optional)</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  setReceiptFile(e.target.files[0])
+                }
+              }}
+              className="input-field file:mr-3 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-xs file:bg-storm-200 dark:file:bg-storm-700 file:text-storm-900 dark:file:text-white text-xs"
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       <div>
         <label className="label">Notes (Optional)</label>
@@ -717,7 +852,11 @@ const FuelEntryForm = ({
           type="text"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="e.g. Highway trip refuel, extra tyre pressure check done"
+          placeholder={
+            entryMode === 'no_refuel'
+              ? 'e.g. Office commute on existing petrol (20 km covered)'
+              : 'e.g. Highway trip refuel, extra tyre pressure check done'
+          }
           className="input-field text-xs"
         />
       </div>
@@ -739,7 +878,13 @@ const FuelEntryForm = ({
           className="btn-primary"
           disabled={isLoading || uploadingReceipt}
         >
-          {uploadingReceipt ? 'Uploading Receipt...' : isLoading ? 'Saving...' : 'Save Refuel Entry'}
+          {uploadingReceipt
+            ? 'Uploading Receipt...'
+            : isLoading
+            ? 'Saving...'
+            : entryMode === 'no_refuel'
+            ? 'Save Ride Distance'
+            : 'Save Refuel Entry'}
         </button>
       </div>
     </form>

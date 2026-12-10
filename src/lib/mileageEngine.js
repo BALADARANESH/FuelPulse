@@ -46,6 +46,76 @@ export const getEntryEfficiency = (entry, prevEntry = null, vehicle = null) => {
 }
 
 /**
+ * Estimates remaining distance coverable on the latest fuel purchase after subtracting
+ * rides logged without refuelling (e.g. ₹100 petrol -> 40 km range -> rode 20 km -> 20 km left).
+ */
+export const estimateRemainingFuelRange = (
+  entries = [],
+  vehicle = null,
+  extraDistanceKm = 0,
+  overrideMileage = null
+) => {
+  if (!entries || entries.length === 0) return null
+  const vehicleEntries = vehicle?.id
+    ? entries.filter((e) => e.vehicleId === vehicle.id)
+    : entries
+  if (vehicleEntries.length === 0) return null
+
+  const sorted = [...vehicleEntries].sort((a, b) => {
+    const odoDiff = (Number(a.odometer) || 0) - (Number(b.odometer) || 0)
+    if (odoDiff !== 0) return odoDiff
+    const dateA = a.date?.toDate ? a.date.toDate().getTime() : new Date(a.date).getTime()
+    const dateB = b.date?.toDate ? b.date.toDate().getTime() : new Date(b.date).getTime()
+    return dateA - dateB
+  })
+
+  // Find latest actual refuel (quantity > 0)
+  const lastRefuelIndex = [...sorted].reverse().findIndex(
+    (e) => e.fillingType !== 'no_refuel' && e.entryMode !== 'no_refuel' && (Number(e.quantity) || 0) > 0
+  )
+  if (lastRefuelIndex === -1) return null
+
+  const actualIdx = sorted.length - 1 - lastRefuelIndex
+  const lastRefuel = sorted[actualIdx]
+  const lastQty = Number(lastRefuel.quantity) || 0
+  const lastAmt = Number(lastRefuel.amountPaid) || 0
+  const lastOdo = Number(lastRefuel.odometer) || 0
+
+  const metrics = calculateMileageMetrics(sorted, vehicle)
+  const isElectric = vehicle?.fuelType === 'Electric'
+  const measuredMileage = Number(overrideMileage) || metrics.overallAverage || Number(vehicle?.expectedMileage) || (isElectric ? 8 : 40)
+
+  // Sum km ridden after that refuel (both by odometer diff and logged no-refuel distances)
+  const subsequentEntries = sorted.slice(actualIdx + 1)
+  const sumSubsequentDist = subsequentEntries.reduce((acc, e) => acc + (Number(e.distance) || 0), 0)
+  const latestOdo = Math.max(
+    Number(vehicle?.currentOdometer) || 0,
+    Number(sorted[sorted.length - 1]?.odometer) || 0
+  )
+  const odoDeltaSinceFill = latestOdo > lastOdo ? latestOdo - lastOdo : 0
+  const riddenSinceFillKm = Number((Math.max(odoDeltaSinceFill, sumSubsequentDist) + (Number(extraDistanceKm) || 0)).toFixed(1))
+
+  const estimatedRangeKm = Number(
+    (isElectric ? (lastQty / measuredMileage) * 100 : lastQty * measuredMileage).toFixed(1)
+  )
+  const remainingRangeKm = Number(Math.max(0, estimatedRangeKm - riddenSinceFillKm).toFixed(1))
+  const percentLeft = estimatedRangeKm > 0
+    ? Math.max(0, Math.min(100, Math.round((remainingRangeKm / estimatedRangeKm) * 100)))
+    : 0
+
+  return {
+    lastFillAmount: lastAmt,
+    lastFillQty: lastQty,
+    lastFillOdometer: lastOdo,
+    mileageUsed: Number(measuredMileage.toFixed(2)),
+    estimatedRangeKm,
+    riddenSinceFillKm,
+    remainingRangeKm,
+    percentLeft,
+  }
+}
+
+/**
  * Calculates vehicle mileage and efficiency metrics using the industry-standard
  * Full-to-Full tank method, with fallback for single/partial refuels.
  *
