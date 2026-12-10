@@ -1,12 +1,8 @@
 /**
  * Vercel Serverless Function for sending transactional FuelPulse emails
- * (Service Alerts & Verification Codes).
- * Supports (zero npm dependencies):
- *  1) Personal Google Apps Script Web App (`webhookUrl` or `MAIL_WEBHOOK_URL`) — free via your Gmail
- *  2) Brevo (`BREVO_API_KEY`) — free 300/day to any recipient
- *  3) Resend (`RESEND_API_KEY`)
+ * (Service Alerts & Verification Codes) via Brevo (`BREVO_API_KEY`) or Resend (`RESEND_API_KEY`).
+ * Zero external npm dependencies.
  */
-const APPS_SCRIPT_REGEX = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/
 let cachedBrevoSender = null
 
 const resolveBrevoSender = async (brevoKey, fallbackEmail) => {
@@ -32,12 +28,11 @@ const resolveBrevoSender = async (brevoKey, fallbackEmail) => {
 export default async function handler(req, res) {
   const resendKey = process.env.RESEND_API_KEY
   const brevoKey = process.env.BREVO_API_KEY
-  const envWebhookUrl = process.env.MAIL_WEBHOOK_URL
 
   if (req.method === 'GET') {
     return res.status(200).json({
-      configured: Boolean(resendKey || brevoKey || envWebhookUrl),
-      provider: envWebhookUrl ? 'apps-script' : brevoKey ? 'brevo' : resendKey ? 'resend' : null,
+      configured: Boolean(resendKey || brevoKey),
+      provider: brevoKey ? 'brevo' : resendKey ? 'resend' : null,
     })
   }
 
@@ -46,49 +41,20 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { to, subject, text, html, webhookUrl } = req.body || {}
+    const { to, subject, text, html } = req.body || {}
     if (!to || !subject || (!text && !html)) {
       return res.status(400).json({ ok: false, error: 'Missing to, subject, or message body' })
-    }
-
-    const customScriptUrl =
-      typeof webhookUrl === 'string' && APPS_SCRIPT_REGEX.test(webhookUrl.trim())
-        ? webhookUrl.trim()
-        : null
-    const activeWebhook = customScriptUrl || envWebhookUrl
-
-    // 1. Google Apps Script Web App relay (server follows 302 redirect cleanly without browser CORS errors)
-    if (activeWebhook) {
-      const resp = await fetch(activeWebhook, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to, subject, text, ...(html ? { html } : {}) }),
-      })
-      const bodyStr = await resp.text().catch(() => '')
-      const isHtmlError = /<!doctype|<html|<title>Error|Exception:|Sign in/i.test(bodyStr)
-      if (resp.ok && !isHtmlError) {
-        return res.status(200).json({ ok: true, configured: true, provider: 'apps-script' })
-      }
-      if (!brevoKey && !resendKey) {
-        return res.status(200).json({
-          ok: false,
-          configured: true,
-          provider: 'apps-script',
-          error: 'Google Apps Script returned an error. Ensure it uses `to: data.to` and is deployed with "Who has access: Anyone".',
-        })
-      }
     }
 
     if (!resendKey && !brevoKey) {
       return res.status(200).json({
         ok: false,
         configured: false,
-        reason: 'Connect your 1-time Google Apps Script URL in Settings (or add BREVO_API_KEY / RESEND_API_KEY in Vercel).',
+        reason: 'Email service key (BREVO_API_KEY or RESEND_API_KEY) is not configured on the server.',
       })
     }
 
-    // 2. Brevo if configured (free 300/day to any Gmail/Inbox without custom domain)
+    // 1. Brevo if configured (free 300/day to any Gmail/Inbox without custom domain)
     if (brevoKey) {
       const senderEmail = await resolveBrevoSender(brevoKey, to)
       const resp = await fetch('https://api.brevo.com/v3/smtp/email', {

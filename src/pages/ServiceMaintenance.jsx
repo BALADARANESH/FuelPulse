@@ -4,14 +4,13 @@ import { Wrench, Plus, Download, Filter, AlertTriangle, Mail, Send, Bell, CheckC
 import { useAuth } from '../context/AuthContext'
 import { useVehicle } from '../context/VehicleContext'
 import {
-  subscribeServiceRecords, addServiceRecord, updateServiceRecord, deleteServiceRecord, isAdminUser
+  subscribeServiceRecords, addServiceRecord, updateServiceRecord, deleteServiceRecord
 } from '../lib/firestore'
 import { exportServiceRecordsToCSV } from '../lib/csvExport'
 import {
   getEmailAlertHistory,
   sendServiceAlertEmail,
   getMailServerStatus,
-  getMailWebhookUrl,
   formatServiceAlertEmail,
   buildGmailComposeUrl,
 } from '../lib/emailService'
@@ -297,19 +296,11 @@ const ServiceMaintenance = () => {
 
           <div className="p-3 rounded-xl bg-storm-100/60 dark:bg-storm-900/60 border border-storm-200/80 dark:border-storm-800">
             <span className="text-[10px] text-storm-500 dark:text-slate-500 uppercase font-semibold block">Automation Status</span>
-            {mailServerStatus.configured || getMailWebhookUrl(user?.uid) ? (
+            {mailServerStatus.configured ? (
               <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Auto-Delivery Active</span>
+                <span>Auto-Delivery Active ({mailServerStatus.provider})</span>
               </span>
-            ) : isAdminUser(user) ? (
-              <Link
-                to="/settings"
-                className="font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 mt-0.5"
-              >
-                <AlertTriangle className="w-3.5 h-3.5" />
-                <span>Admin: Finish Server Mail Config →</span>
-              </Link>
             ) : (
               <span className="font-bold text-coastal-blue dark:text-coastal-sky flex items-center gap-1 mt-0.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />

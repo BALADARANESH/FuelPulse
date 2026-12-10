@@ -123,10 +123,17 @@ const ThreeDHeroBanner = ({ vehicle, metrics, effectiveDistance, fuelRangeEstima
           }}
         />
 
-        <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-6">
-          {/* Left Telemetry Content */}
-          <div className="flex-1 space-y-3 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F4BAA3]/35 dark:bg-[#F4BAA3]/20 border border-[#F4BAA3] dark:border-[#F4BAA3]/40 text-[#7A321A] dark:text-[#F4BAA3] text-xs font-bold shadow-[0_2px_0_rgba(216,148,122,0.45)]">
+        {/* Layered 3D Perspective Stage */}
+        <div
+          className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-6"
+          style={{ transformStyle: 'preserve-3d' }}
+        >
+          {/* Left Telemetry Content (floating forward in Z-space) */}
+          <div
+            className="flex-1 space-y-3 text-center lg:text-left w-full"
+            style={{ transform: 'translateZ(18px)' }}
+          >
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F4BAA3]/35 dark:bg-[#F4BAA3]/20 border border-[#F4BAA3] dark:border-[#F4BAA3]/40 text-[#7A321A] dark:text-[#F4BAA3] text-xs font-bold shadow-[0_3px_0_rgba(216,148,122,0.5)]">
               <Sparkles className="w-3.5 h-3.5" />
               <span>
                 {vehicle
@@ -135,53 +142,53 @@ const ThreeDHeroBanner = ({ vehicle, metrics, effectiveDistance, fuelRangeEstima
               </span>
             </div>
 
-            <h2 className="text-xl sm:text-2xl font-black text-[#1E293B] dark:text-[#F4F0E2] tracking-tight">
+            <h2 className="text-xl sm:text-2xl lg:text-[26px] font-black text-[#1E293B] dark:text-[#F4F0E2] tracking-tight">
               {vehicle
                 ? `${vehicle.brand || ''} ${vehicle.model || vehicle.name}`.trim()
                 : 'Welcome to Your Smart Garage'}
             </h2>
 
             {/* 3D Floating Stat Pills */}
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-1">
-              <div className="px-3.5 py-2 rounded-2xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DFD6C2] dark:shadow-[0_3px_0_#110F18] flex items-center gap-2">
-                <Gauge className="w-4 h-4 text-[#619DC6]" />
-                <div className="text-left">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch justify-center lg:justify-start gap-2.5 pt-1">
+              <div className="px-3 py-2 rounded-2xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_4px_0_#DFD6C2] dark:shadow-[0_4px_0_#110F18] flex items-center gap-2 transition-transform hover:-translate-y-0.5">
+                <Gauge className="w-4 h-4 text-[#619DC6] flex-shrink-0" />
+                <div className="text-left min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-[#486B8A] dark:text-[#A6C8E2]">
                     Odometer
                   </span>
-                  <span className="font-mono font-black text-xs text-[#1E293B] dark:text-[#F4F0E2]">
+                  <span className="font-mono font-black text-xs text-[#1E293B] dark:text-[#F4F0E2] truncate block">
                     {formatDistance(vehicle?.currentOdometer || 0)}
                   </span>
                 </div>
               </div>
 
-              <div className="px-3.5 py-2 rounded-2xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DFD6C2] dark:shadow-[0_3px_0_#110F18] flex items-center gap-2">
-                <Fuel className="w-4 h-4 text-[#E07F5B] dark:text-[#F4BAA3]" />
-                <div className="text-left">
+              <div className="px-3 py-2 rounded-2xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_4px_0_#DFD6C2] dark:shadow-[0_4px_0_#110F18] flex items-center gap-2 transition-transform hover:-translate-y-0.5">
+                <Fuel className="w-4 h-4 text-[#E07F5B] dark:text-[#F4BAA3] flex-shrink-0" />
+                <div className="text-left min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-[#486B8A] dark:text-[#A6C8E2]">
                     Avg Mileage
                   </span>
-                  <span className="font-mono font-black text-xs text-[#1E293B] dark:text-[#F4F0E2]">
+                  <span className="font-mono font-black text-xs text-[#1E293B] dark:text-[#F4F0E2] truncate block">
                     {formatMileage(metrics?.overallAverage, vehicle?.fuelType)}
                   </span>
                 </div>
               </div>
 
-              <div className="px-3.5 py-2 rounded-2xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_3px_0_#DFD6C2] dark:shadow-[0_3px_0_#110F18] flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#619DC6]" />
-                <div className="text-left">
-                  <span className="block text-[10px] uppercase font-bold text-[#486B8A] dark:text-[#A6C8E2]">
+              <div className="px-3 py-2 rounded-2xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#DFD7C4] dark:border-[#3A3650] shadow-[0_4px_0_#DFD6C2] dark:shadow-[0_4px_0_#110F18] flex items-center gap-2 transition-transform hover:-translate-y-0.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#619DC6] flex-shrink-0 shadow-[0_0_8px_#619DC6]" />
+                <div className="text-left min-w-0">
+                  <span className="block text-[10px] uppercase font-bold text-[#486B8A] dark:text-[#A6C8E2] truncate">
                     Tracked ({formatDistance(effectiveDistance || 0)})
                   </span>
-                  <span className="font-mono font-black text-xs text-[#1E293B] dark:text-[#F4F0E2]">
+                  <span className="font-mono font-black text-xs text-[#1E293B] dark:text-[#F4F0E2] truncate block">
                     {formatCurrency(metrics?.totalExpense || 0)}
                   </span>
                 </div>
               </div>
 
               {fuelRangeEstimate && (
-                <div className="px-3.5 py-2 rounded-2xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#F4BAA3] dark:border-[#F4BAA3]/45 shadow-[0_3px_0_#E6C5B8] dark:shadow-[0_3px_0_#110F18] flex items-center gap-2.5">
-                  <div className="w-8 h-2.5 rounded-full bg-[#E6DFCF] dark:bg-[#2E2A3E] overflow-hidden shadow-inner flex-shrink-0">
+                <div className="col-span-2 sm:col-span-1 px-3 py-2 rounded-2xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#F4BAA3] dark:border-[#F4BAA3]/45 shadow-[0_4px_0_#E6C5B8] dark:shadow-[0_4px_0_#110F18] flex items-center gap-2.5 transition-transform hover:-translate-y-0.5">
+                  <div className="w-10 h-2.5 rounded-full bg-[#E6DFCF] dark:bg-[#2E2A3E] overflow-hidden shadow-inner flex-shrink-0">
                     <div
                       className="h-full rounded-full"
                       style={{
@@ -190,11 +197,11 @@ const ThreeDHeroBanner = ({ vehicle, metrics, effectiveDistance, fuelRangeEstima
                       }}
                     />
                   </div>
-                  <div className="text-left">
+                  <div className="text-left min-w-0">
                     <span className="block text-[10px] uppercase font-bold text-[#7A321A] dark:text-[#F4BAA3]">
                       Est. Range Left
                     </span>
-                    <span className="font-mono font-black text-xs text-[#1E293B] dark:text-[#F4F0E2]">
+                    <span className="font-mono font-black text-xs text-[#1E293B] dark:text-[#F4F0E2] truncate block">
                       ~{fuelRangeEstimate.remainingRangeKm} km ({fuelRangeEstimate.percentLeft}%)
                     </span>
                   </div>
@@ -203,9 +210,9 @@ const ThreeDHeroBanner = ({ vehicle, metrics, effectiveDistance, fuelRangeEstima
             </div>
           </div>
 
-          {/* Right 3D Isometric Fuel Dispenser & Floating Dial Illustration */}
-          <div className="flex items-center gap-4 flex-shrink-0">
-            <div className="animate-float-3d">
+          {/* Right 3D Isometric Fuel Dispenser & Interactive Orbit Stage (elevated forward at Z=28px) */}
+          <div className="flex items-center gap-3 flex-shrink-0" style={{ transform: 'translateZ(28px)' }}>
+            <div className="animate-float-3d drop-shadow-[0_14px_18px_rgba(59,111,148,0.22)]">
               <svg viewBox="0 0 180 140" className="w-40 sm:w-44 h-auto" aria-hidden="true">
                 <defs>
                   <linearGradient id="isoBodyFront" x1="0" y1="0" x2="0" y2="1">

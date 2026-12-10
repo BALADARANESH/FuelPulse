@@ -20,13 +20,13 @@ const TopBar = ({ onMenuClick }) => {
       </button>
 
       {/* Mobile logo */}
-      <div className="lg:hidden flex items-center gap-2">
-        <img src={logoIcon} alt="FuelPulse" className="w-8 h-8 object-contain" />
-        <span className="text-[#1E293B] dark:text-coastal-cream font-black text-sm tracking-tight">FuelPulse</span>
+      <div className="lg:hidden flex items-center gap-2 flex-shrink-0">
+        <img src={logoIcon} alt="FuelPulse" className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
+        <span className="text-[#1E293B] dark:text-coastal-cream font-black text-sm tracking-tight hidden min-[360px]:inline">FuelPulse</span>
       </div>
 
       {/* Vehicle Selector */}
-      <div className="flex-1 flex justify-center lg:justify-start">
+      <div className="flex-1 min-w-0 flex justify-end sm:justify-center lg:justify-start">
         {vehicles.length > 0 && (
           <VehicleSelector
             vehicles={vehicles}

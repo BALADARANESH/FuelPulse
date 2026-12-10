@@ -12,7 +12,6 @@ import {
   updatePreferences,
   exportAllUserData,
   importAllUserData,
-  isAdminUser,
 } from '../lib/firestore'
 import { buildCloudShareUrl } from '../lib/firebase'
 import { restoreBulletPdfData } from '../lib/dataRecovery'
@@ -20,13 +19,9 @@ import {
   getServiceAlertSettings,
   saveServiceAlertSettings,
   sendServiceAlertEmail,
-  openGmailCompose,
   buildGmailComposeUrl,
   formatServiceAlertEmail,
-  getMailWebhookUrl,
-  saveMailWebhookUrl,
   getMailServerStatus,
-  GOOGLE_APPS_SCRIPT_SNIPPET,
 } from '../lib/emailService'
 import toast from 'react-hot-toast'
 
@@ -46,7 +41,6 @@ const Settings = () => {
   const [reminderKm, setReminderKm] = useState(500)
   const [alertEmail, setAlertEmail] = useState('')
   const [emailAlertsEnabled, setEmailAlertsEnabled] = useState(true)
-  const [mailWebhookUrl, setMailWebhookUrl] = useState('')
   const [mailServerStatus, setMailServerStatus] = useState({ configured: false, provider: null })
   const [loading, setLoading] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
@@ -189,11 +183,6 @@ const Settings = () => {
         if (p?.reminderKm) setReminderKm(p.reminderKm)
 
         const alertSettings = getServiceAlertSettings(user.uid)
-        const syncedWebhook = p?.mailWebhookUrl || alertSettings?.mailWebhookUrl || getMailWebhookUrl(user.uid)
-        if (syncedWebhook) {
-          saveMailWebhookUrl(user.uid, syncedWebhook)
-          setMailWebhookUrl(syncedWebhook)
-        }
         if (alertSettings) {
           setAlertEmail(alertSettings.recipientEmail || user.email || '')
           setEmailAlertsEnabled(alertSettings.enabled !== false)
@@ -214,10 +203,8 @@ const Settings = () => {
     if (!user) return
     setLoading(true)
     try {
-      const cleanWebhook = saveMailWebhookUrl(user.uid, mailWebhookUrl)
       await updatePreferences(user.uid, {
         reminderKm: Number(reminderKm),
-        mailWebhookUrl: cleanWebhook,
       })
       saveServiceAlertSettings(user.uid, {
         enabled: emailAlertsEnabled,
@@ -225,7 +212,6 @@ const Settings = () => {
         thresholdKm: Number(reminderKm),
         alertOnOverdue: true,
         alertOnApproaching: true,
-        mailWebhookUrl: cleanWebhook,
       })
       toast.success('Preferences & email alert settings saved!')
     } catch (err) {
@@ -334,100 +320,20 @@ const Settings = () => {
             </span>
           </label>
 
-          {/* Clean Status Banner for Regular Users; Full Server Relay Controls ONLY for Admin */}
-          {!isAdminUser(user) ? (
-            <div className="p-3 rounded-xl bg-coastal-sky/15 dark:bg-[#1B1826] border border-[#A6C8E2] dark:border-[#3A3650] flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 text-[#1E293B] dark:text-coastal-cream">
-                <Mail className="w-4 h-4 text-coastal-blue" />
-                <span>
-                  Alerts are configured specifically for <strong>{alertEmail || user?.email}</strong>
-                </span>
-              </div>
-              <span className="badge-green text-[11px]">
-                {mailServerStatus.configured ? 'Auto-Mail Active' : 'Alerts & 1-Tap Mail Ready'}
+          {/* Clean Automated Email Status Banner */}
+          <div className="p-3.5 rounded-xl bg-coastal-sky/15 dark:bg-[#1B1826] border border-[#A6C8E2] dark:border-[#3A3650] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-[#1E293B] dark:text-coastal-cream">
+              <Mail className="w-4 h-4 text-coastal-blue" />
+              <span>
+                Automated mail delivery configured for <strong>{alertEmail || user?.email}</strong>
               </span>
             </div>
-          ) : (
-            <div className="p-3.5 rounded-xl bg-storm-50 dark:bg-storm-900 border border-storm-200 dark:border-storm-700 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-coastal-blue" />
-                  <span className="text-xs font-bold text-storm-900 dark:text-white">
-                    Admin Global Mail Server Relay (Applies to All Clients)
-                  </span>
-                </div>
-                {mailServerStatus.configured ? (
-                  <span className="badge-green text-[11px]">
-                    Vercel Server Active ({mailServerStatus.provider}) · All Users Covered
-                  </span>
-                ) : mailWebhookUrl?.trim() ? (
-                  <span className="badge-yellow text-[11px]">
-                    Saved on Your Account Only — Add to Vercel for All Users
-                  </span>
-                ) : (
-                  <span className="badge-yellow text-[11px]">Admin Setup Needed for All Users</span>
-                )}
-              </div>
-
-              <p className="text-[11px] text-storm-600 dark:text-slate-400 leading-relaxed">
-                For every client to get automatic emails at their <strong>own</strong> email with zero setup, add your Apps Script URL (using <code className="text-[10px]">to: data.to</code>) as <code className="text-[10px]">MAIL_WEBHOOK_URL</code> or add a free <code className="text-[10px]">BREVO_API_KEY</code> in{' '}
-                <a
-                  href="https://vercel.com/baladaraneshs-projects/fuel-pulse/settings/environment-variables"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-coastal-blue dark:text-coastal-sky underline font-semibold"
-                >
-                  Vercel Environment Variables →
-                </a>
-              </p>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(GOOGLE_APPS_SCRIPT_SNIPPET)
-                    toast.success('Universal client-ready Apps Script copied!')
-                  }}
-                  className="btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1.5"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy Script</span>
-                </button>
-                {mailWebhookUrl?.trim() && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(mailWebhookUrl.trim())
-                      toast.success('Copied /exec URL! Paste in Vercel as MAIL_WEBHOOK_URL and redeploy once.')
-                    }}
-                    className="btn-secondary text-[11px] py-1.5 px-2.5 flex items-center gap-1.5"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Copy /exec URL for Vercel</span>
-                  </button>
-                )}
-                <a
-                  href="https://vercel.com/baladaraneshs-projects/fuel-pulse/settings/environment-variables"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-ghost text-[11px] py-1.5 px-2.5 underline"
-                >
-                  Open Vercel Env Vars →
-                </a>
-              </div>
-
-              <div>
-                <label className="label text-[10px]">Admin Google Apps Script Web App URL (Local Sync)</label>
-                <input
-                  type="url"
-                  value={mailWebhookUrl}
-                  onChange={(e) => setMailWebhookUrl(e.target.value)}
-                  placeholder="https://script.google.com/macros/s/.../exec"
-                  className="input-field font-mono text-xs"
-                />
-              </div>
-            </div>
-          )}
+            <span className="badge-green text-[11px]">
+              {mailServerStatus.configured
+                ? `Auto-Mail Active (${mailServerStatus.provider})`
+                : 'Alerts & 1-Tap Mail Ready'}
+            </span>
+          </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
@@ -461,10 +367,6 @@ const Settings = () => {
                   <button
                     type="button"
                     onClick={async () => {
-                      const typedWebhook = mailWebhookUrl?.trim()
-                        ? saveMailWebhookUrl(user.uid, mailWebhookUrl.trim())
-                        : getMailWebhookUrl(user.uid)
-
                       await sendServiceAlertEmail({
                         vehicle: selectedVehicle,
                         currentOdometer: curOdo,
@@ -473,7 +375,6 @@ const Settings = () => {
                         status,
                         user,
                         customRecipient: recipient,
-                        overrideWebhookUrl: typedWebhook,
                         isManual: true,
                       })
                     }}

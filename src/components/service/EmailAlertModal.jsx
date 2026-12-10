@@ -205,7 +205,7 @@ const EmailAlertModal = ({
                 className="inline-flex items-center gap-1.5 font-bold underline text-coastal-blue dark:text-coastal-sky"
               >
                 <SettingsIcon className="w-3.5 h-3.5" />
-                <span>Admin: Open Mail Relay Settings →</span>
+                <span>Check Alert Settings →</span>
               </Link>
             )}
           </div>

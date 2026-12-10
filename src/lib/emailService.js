@@ -10,42 +10,14 @@ import { getLocalCollection, getServiceRecords, getVehicle } from './firestore'
 
 // Default email service configuration
 const STORAGE_PREFIX = 'fuelpulse_email_alerts'
-const MAIL_WEBHOOK_GLOBAL_KEY = 'fuelpulse_global_mail_webhook_url'
 
-export const GOOGLE_APPS_SCRIPT_SNIPPET = `function doPost(e) {
-  var data = JSON.parse(e.postData.contents);
-  MailApp.sendEmail({
-    to: data.to,
-    subject: data.subject,
-    body: data.text
-  });
-  return ContentService.createTextOutput("OK").setMimeType(ContentService.MimeType.TEXT);
-}`
-
-export const getMailWebhookUrl = (userId = 'guest') => {
-  try {
-    const settings = getServiceAlertSettings(userId)
-    if (settings?.mailWebhookUrl) return settings.mailWebhookUrl
-    return localStorage.getItem(MAIL_WEBHOOK_GLOBAL_KEY) || ''
-  } catch {
-    return ''
+// Clear any legacy local Google Apps Script URL cache
+try {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('fuelpulse_global_mail_webhook_url')
   }
-}
-
-export const saveMailWebhookUrl = (userId = 'guest', url = '') => {
-  const clean = String(url || '').trim()
-  try {
-    if (clean) {
-      localStorage.setItem(MAIL_WEBHOOK_GLOBAL_KEY, clean)
-    } else {
-      localStorage.removeItem(MAIL_WEBHOOK_GLOBAL_KEY)
-    }
-    const existing = getServiceAlertSettings(userId)
-    saveServiceAlertSettings(userId, { ...existing, mailWebhookUrl: clean })
-  } catch (err) {
-    console.warn('Could not save mail webhook URL:', err)
-  }
-  return clean
+} catch {
+  // ignore
 }
 
 export const getMailServerStatus = async () => {
@@ -372,8 +344,6 @@ const dispatchEmailPayload = async ({
   subject,
   text,
   html = '',
-  userId = 'guest',
-  overrideWebhookUrl = '',
   formSubmitFields = {},
   webhookExtra = {},
 }) => {
@@ -381,8 +351,6 @@ const dispatchEmailPayload = async ({
   let needsActivation = false
   let apiMessage = ''
   let provider = null
-
-  const savedWebhookUrl = overrideWebhookUrl?.trim() || getMailWebhookUrl(userId)
 
   try {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
@@ -395,7 +363,6 @@ const dispatchEmailPayload = async ({
         subject,
         text,
         ...(html ? { html } : {}),
-        ...(savedWebhookUrl ? { webhookUrl: savedWebhookUrl } : {}),
       }),
       signal: ctrl?.signal,
     })
@@ -487,7 +454,6 @@ export const sendServiceAlertEmail = async ({
   stageKey = '',
   user,
   customRecipient = null,
-  overrideWebhookUrl = '',
   isManual = false,
 }) => {
   if (!vehicle) return { success: false, error: 'Vehicle required' }
@@ -531,8 +497,6 @@ export const sendServiceAlertEmail = async ({
     subject,
     text: bodyText,
     html: htmlBody,
-    userId: user?.uid || 'guest',
-    overrideWebhookUrl,
     formSubmitFields: {
       Vehicle: `${vehicle.name} (${vehicle.regNumber?.toUpperCase() || ''})`,
       Odometer: `${currentOdometer} km`,

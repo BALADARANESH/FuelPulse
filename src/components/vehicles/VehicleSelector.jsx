@@ -10,18 +10,18 @@ const VehicleSelector = ({ vehicles, selected, onSelect }) => {
     <div className="relative">
       <button
         onClick={() => setOpen(o => !o)}
-        className="flex items-center gap-2 bg-white dark:bg-storm-800 border border-storm-200 dark:border-storm-600 hover:border-electric-400 rounded-xl px-3 py-2 transition-colors max-w-[200px] lg:max-w-xs shadow-sm"
+        className="flex items-center gap-1.5 sm:gap-2 bg-[#FFFDF8] dark:bg-[#272436] border border-[#DFD7C4] dark:border-[#3A3650] hover:border-coastal-blue rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 transition-all max-w-[145px] min-[400px]:max-w-[190px] sm:max-w-xs shadow-[0_3px_0_#DDD4C1] dark:shadow-[0_3px_0_#12101B]"
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <Car className="w-4 h-4 text-electric-500 dark:text-electric-400 flex-shrink-0" />
-        <span className="text-storm-900 dark:text-white text-sm font-semibold truncate flex-1 text-left">
+        <Car className="w-4 h-4 text-coastal-blue dark:text-coastal-sky flex-shrink-0" />
+        <span className="text-[#1E293B] dark:text-coastal-cream text-xs sm:text-sm font-bold truncate flex-1 text-left">
           {selected
             ? `${selected.name} (${(selected.regNumber || '').toUpperCase()})`
             : 'Select Vehicle'}
         </span>
         <ChevronDown
-          className={`w-4 h-4 text-storm-500 dark:text-slate-400 flex-shrink-0 transition-transform duration-200 ${
+          className={`w-4 h-4 text-[#486B8A] dark:text-coastal-sky flex-shrink-0 transition-transform duration-200 ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -34,7 +34,7 @@ const VehicleSelector = ({ vehicles, selected, onSelect }) => {
 
           {/* Dropdown */}
           <div
-            className="absolute top-full mt-1.5 left-0 w-64 bg-white dark:bg-storm-800 border border-storm-200 dark:border-storm-700 rounded-xl shadow-xl z-20 py-1 overflow-hidden"
+            className="absolute top-full mt-2 right-0 sm:right-auto sm:left-0 w-64 max-w-[calc(100vw-2rem)] bg-[#FFFDF8] dark:bg-[#272436] border border-[#DFD7C4] dark:border-[#3A3650] rounded-2xl shadow-xl z-20 py-1 overflow-hidden"
             role="listbox"
           >
             {vehicles.map(v => (

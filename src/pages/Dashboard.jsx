@@ -218,25 +218,25 @@ const Dashboard = () => {
           </p>
         </div>
 
-        {/* Quick Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Quick Action Buttons (2x2 on phones, single row on desktop) */}
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
             onClick={() => setIsQuickRideOpen(true)}
-            className="btn-secondary flex items-center gap-1.5"
+            className="btn-secondary flex items-center justify-center gap-1.5 text-xs sm:text-sm"
             title="Log distance ridden or update vehicle odometer"
           >
             <Gauge className="w-4 h-4 text-electric-500" />
             <span>+ Log Ride (km)</span>
           </button>
-          <Link to="/add-fuel" className="btn-primary">
+          <Link to="/add-fuel" className="btn-primary text-xs sm:text-sm">
             <Fuel className="w-4 h-4" />
             <span>Add Fuel</span>
           </Link>
-          <Link to="/trips" className="btn-secondary">
+          <Link to="/trips" className="btn-secondary text-xs sm:text-sm">
             <Route className="w-4 h-4" />
             <span>Log Trip</span>
           </Link>
-          <Link to="/reports" className="btn-secondary">
+          <Link to="/reports" className="btn-secondary text-xs sm:text-sm">
             <Shield className="w-4 h-4" />
             <span>PDF Statement</span>
           </Link>
@@ -244,7 +244,7 @@ const Dashboard = () => {
       </div>
 
       {/* Filter Row: Vehicle Picker & Date Presets */}
-      <div className="p-3 bg-white dark:bg-storm-800 rounded-2xl border border-coastal-sky dark:border-storm-700 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shadow-sm">
+      <div className="card p-3 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         {/* Vehicle Filter Selector */}
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-storm-600 dark:text-coastal-sky flex-shrink-0">
@@ -287,8 +287,8 @@ const Dashboard = () => {
         />
       )}
 
-      {/* Primary KPI Grid (9 Stats required in Section 8) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      {/* Primary KPI Grid (2-column bento on phones, 3-4 cols on tablet/desktop) */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
         {/* 1. Total Fuel Expenses */}
         <StatCard
           icon={DollarSign}
