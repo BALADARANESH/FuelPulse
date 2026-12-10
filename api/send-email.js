@@ -7,6 +7,27 @@
  *  3) Resend (`RESEND_API_KEY`)
  */
 const APPS_SCRIPT_REGEX = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/
+let cachedBrevoSender = null
+
+const resolveBrevoSender = async (brevoKey, fallbackEmail) => {
+  if (process.env.BREVO_SENDER_EMAIL) return process.env.BREVO_SENDER_EMAIL
+  if (cachedBrevoSender) return cachedBrevoSender
+  try {
+    const accResp = await fetch('https://api.brevo.com/v3/account', {
+      headers: { 'api-key': brevoKey, Accept: 'application/json' },
+    })
+    if (accResp.ok) {
+      const acc = await accResp.json().catch(() => null)
+      if (acc?.email) {
+        cachedBrevoSender = acc.email
+        return cachedBrevoSender
+      }
+    }
+  } catch {
+    // ignore lookup failure and use fallback
+  }
+  return fallbackEmail
+}
 
 export default async function handler(req, res) {
   const resendKey = process.env.RESEND_API_KEY
@@ -69,7 +90,7 @@ export default async function handler(req, res) {
 
     // 2. Brevo if configured (free 300/day to any Gmail/Inbox without custom domain)
     if (brevoKey) {
-      const senderEmail = process.env.BREVO_SENDER_EMAIL || to
+      const senderEmail = await resolveBrevoSender(brevoKey, to)
       const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: {
