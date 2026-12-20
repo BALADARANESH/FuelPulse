@@ -199,10 +199,10 @@ const Dashboard = () => {
           <button
             onClick={() => setIsQuickRideOpen(true)}
             className="btn-secondary flex items-center justify-center gap-1.5 text-xs sm:text-sm"
-            title="Log distance ridden or update vehicle odometer"
+            title="Update destination speedometer reading without refilling"
           >
             <Gauge className="w-4 h-4 text-electric-500" />
-            <span>+ Log Ride (km)</span>
+            <span>Update Speedo</span>
           </button>
           <Link to="/add-fuel" className="btn-primary text-xs sm:text-sm">
             <Fuel className="w-4 h-4" />

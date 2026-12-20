@@ -1,14 +1,13 @@
 import { NavLink } from 'react-router-dom'
-import { LayoutDashboard, Car, Fuel, BarChart3, FileText } from 'lucide-react'
+import { LayoutDashboard, Car, Fuel, BarChart3 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { isAdminUser } from '../../lib/firestore'
 
 const MOBILE_NAV = [
-  { path: '/', icon: LayoutDashboard, label: 'Dashboard' },
+  { path: '/', icon: LayoutDashboard, label: 'Home' },
+  { path: '/add-fuel', icon: Fuel, label: 'Fuel / Speedo' },
   { path: '/vehicles', icon: Car, label: 'Vehicles' },
-  { path: '/add-fuel', icon: Fuel, label: 'Add Fuel' },
-  { path: '/analytics', icon: BarChart3, label: 'Analytics' },
-  { path: '/reports', icon: FileText, label: 'Reports' },
+  { path: '/analytics', icon: BarChart3, label: 'Mileage' },
 ]
 
 const MobileNav = () => {

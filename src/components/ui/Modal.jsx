@@ -20,15 +20,15 @@ const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-xl' }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
+      {/* Backdrop (no GPU backdrop-blur so phones stay smooth 60fps) */}
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-black/55"
         onClick={onClose}
       />
 
       {/* Modal Box */}
       <div
-        className={`relative w-full ${maxWidth} bg-white dark:bg-storm-900 border border-storm-200 dark:border-storm-700 rounded-2xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200`}
+        className={`relative w-full ${maxWidth} bg-white dark:bg-storm-900 border border-storm-200 dark:border-storm-700 rounded-2xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[90vh]`}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-storm-200 dark:border-storm-700/80 bg-storm-50 dark:bg-storm-800/40">

@@ -107,7 +107,7 @@ const StationForm = ({
             name="manualPrice"
             value={formData.manualPrice}
             onChange={handleChange}
-            placeholder="e.g. 102.50"
+            placeholder="e.g. 108.00"
             className="input-field"
           />
         </div>

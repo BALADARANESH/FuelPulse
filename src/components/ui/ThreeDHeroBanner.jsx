@@ -81,34 +81,9 @@ export const ThreeDCrest = () => {
  * Interactive 3D Isometric Telemetry Card for Dashboard
  */
 const ThreeDHeroBanner = ({ vehicle, metrics, effectiveDistance, fuelRangeEstimate = null }) => {
-  const surfaceRef = useRef(null)
-
-  const handleMouseMove = (e) => {
-    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return
-    const el = surfaceRef.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const x = (e.clientX - rect.left) / rect.width - 0.5
-    const y = (e.clientY - rect.top) / rect.height - 0.5
-    el.style.transform = `perspective(1100px) rotateX(${(-y * 5).toFixed(2)}deg) rotateY(${(x * 6).toFixed(2)}deg)`
-  }
-
-  const handleMouseLeave = () => {
-    if (surfaceRef.current) {
-      surfaceRef.current.style.transform = 'perspective(1100px) rotateX(0deg) rotateY(0deg)'
-    }
-  }
-
   return (
-    <div
-      className="scene-3d"
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-    >
-      <div
-        ref={surfaceRef}
-        className="card-3d-surface relative overflow-hidden rounded-3xl p-5 lg:p-6 bg-gradient-to-br from-[#FFFDF8] via-[#FAEDE5] to-[#E6F0F8] dark:from-[#2A263B] dark:via-[#242034] dark:to-[#1F2937] border border-[#DFD7C4] dark:border-[#3E3956] shadow-[0_6px_0_#DDD4C1,0_16px_30px_-10px_rgba(97,157,198,0.24)] dark:shadow-[0_6px_0_#12101B,0_16px_30px_-10px_rgba(0,0,0,0.5)]"
-      >
+    <div className="scene-3d">
+      <div className="card-3d-surface relative overflow-hidden rounded-3xl p-5 lg:p-6 bg-gradient-to-br from-[#FFFDF8] via-[#FAEDE5] to-[#E6F0F8] dark:from-[#2A263B] dark:via-[#242034] dark:to-[#1F2937] border border-[#DFD7C4] dark:border-[#3E3956] shadow-[0_6px_0_#DDD4C1,0_16px_30px_-10px_rgba(97,157,198,0.24)] dark:shadow-[0_6px_0_#12101B,0_16px_30px_-10px_rgba(0,0,0,0.5)]">
         {/* Subtle 3D Decorative Geometric Orbs (pure radial gradient, no blur filter) */}
         <div
           className="pointer-events-none absolute -top-10 -right-10 w-44 h-44 rounded-full opacity-55 dark:opacity-25"

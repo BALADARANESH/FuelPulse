@@ -991,8 +991,8 @@ export const deleteServiceRecord = async (userId, recordId) => {
 
 /* ================= FUEL STATIONS ================= */
 const DEFAULT_STATIONS = [
-  { id: 'st_1', name: 'Indian Oil COCO Bunk', brand: 'Indian Oil (IOCL)', location: 'Ring Road', city: 'Bengaluru', state: 'Karnataka', manualPrice: 102.86, isFavorite: true },
-  { id: 'st_2', name: 'Bharat Petroleum Highway Hub', brand: 'Bharat Petroleum (BPCL)', location: 'NH 44 Expressway', city: 'Bengaluru', state: 'Karnataka', manualPrice: 102.50, isFavorite: true },
+  { id: 'st_1', name: 'Indian Oil COCO Bunk', brand: 'Indian Oil (IOCL)', location: 'Ring Road', city: 'Bengaluru', state: 'Karnataka', manualPrice: 108.00, isFavorite: true },
+  { id: 'st_2', name: 'Bharat Petroleum Highway Hub', brand: 'Bharat Petroleum (BPCL)', location: 'NH 44 Expressway', city: 'Bengaluru', state: 'Karnataka', manualPrice: 108.00, isFavorite: true },
   { id: 'st_3', name: 'Shell Select Outlet', brand: 'Shell', location: 'Whitefield Main Rd', city: 'Bengaluru', state: 'Karnataka', manualPrice: 108.20, isFavorite: false },
 ]
 
