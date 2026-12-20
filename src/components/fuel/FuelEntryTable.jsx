@@ -52,6 +52,9 @@ const FuelEntryTable = ({
         computedDistance: eff.distance,
         mileage: eff.mileage,
         costPerKm: eff.costPerKm,
+        hitReserve: eff.hitReserve,
+        beforeReserveKm: eff.beforeReserveKm,
+        afterReserveKm: eff.afterReserveKm,
       }
     })
   }, [entries, vehicleMap])
@@ -215,13 +218,25 @@ const FuelEntryTable = ({
                     {isNoRefuel ? <span className="text-storm-500 dark:text-slate-400">₹0</span> : formatCurrency(entry.amountPaid)}
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap font-mono text-storm-700 dark:text-slate-300">
-                    {formatDistance(entry.odometer)}
+                    <div>{formatDistance(entry.odometer)}</div>
+                    {Number(entry.speedometerPrev) > 0 && Number(entry.speedometerCurr) > 0 && (
+                      <div className="text-[10px] text-coastal-blue dark:text-coastal-sky">
+                        {entry.speedometerPrev} → {entry.speedometerCurr}
+                      </div>
+                    )}
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap">
                     {isNoRefuel ? (
-                      <span className="font-bold text-coastal-blue dark:text-coastal-sky font-mono text-xs">
-                        +{formatDistance(entry.computedDistance || entry.distance || 0)}
-                      </span>
+                      <div>
+                        <span className="font-bold text-coastal-blue dark:text-coastal-sky font-mono text-xs">
+                          +{formatDistance(entry.computedDistance || entry.distance || 0)}
+                        </span>
+                        {entry.hitReserve && (
+                          <span className="block text-[10px] text-[#A84D30] dark:text-coastal-peach font-mono">
+                            Before {entry.beforeReserveKm} · After {entry.afterReserveKm}
+                          </span>
+                        )}
+                      </div>
                     ) : entry.mileage > 0 ? (
                       <div>
                         <span className="font-bold text-amber-500 dark:text-amber-400 font-mono text-xs">
@@ -232,15 +247,25 @@ const FuelEntryTable = ({
                             +{formatDistance(entry.computedDistance)}
                           </span>
                         )}
+                        {entry.hitReserve && (
+                          <span className="block text-[10px] text-[#A84D30] dark:text-coastal-peach font-mono">
+                            Res: {entry.beforeReserveKm}+{entry.afterReserveKm} km
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <span className="text-storm-400 dark:text-slate-600 font-mono">—</span>
                     )}
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap">
-                    <Badge variant={isNoRefuel ? 'yellow' : entry.fillingType === 'full' ? 'green' : 'blue'}>
-                      {isNoRefuel ? 'No Refuel' : entry.fillingType === 'full' ? 'Full Tank' : entry.fillingType}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge variant={isNoRefuel ? 'yellow' : entry.fillingType === 'full' ? 'green' : 'blue'}>
+                        {isNoRefuel ? 'No Refuel' : entry.fillingType === 'full' ? 'Full Tank' : entry.fillingType}
+                      </Badge>
+                      {entry.hitReserve && (
+                        <Badge variant="yellow">Reserve</Badge>
+                      )}
+                    </div>
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap">
                     {entry.receiptURL ? (

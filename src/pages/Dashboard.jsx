@@ -298,7 +298,9 @@ const Dashboard = () => {
           label="Vehicle Mileage"
           value={formatMileage(mileageMetrics.overallAverage, targetVehicle?.fuelType)}
           subtitle={
-            mileageMetrics.isVerifiedFullToFull
+            mileageMetrics.reserveStats?.reserveEventsCount > 0
+              ? `Before Res: ${mileageMetrics.reserveStats.avgBeforeReserveKm} km · After: ${mileageMetrics.reserveStats.avgAfterReserveKm} km`
+              : mileageMetrics.isVerifiedFullToFull
               ? `Verified Full-to-Full (Best: ${formatMileage(mileageMetrics.bestMileage, targetVehicle?.fuelType)})`
               : mileageMetrics.overallAverage > 0
               ? `From logged km & fuel (Best: ${formatMileage(mileageMetrics.bestMileage, targetVehicle?.fuelType)})`

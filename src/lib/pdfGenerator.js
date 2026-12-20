@@ -248,37 +248,41 @@ export const generateStatementPDF = ({
     doc.autoTable({
       startY: currentY,
       margin: { left: margin, right: margin },
-      head: [['Date', 'Station / Type', 'Brand', 'Fuel', 'Qty', 'Rate', 'Amount', 'Odometer', 'Mode']],
+      head: [['Date', 'Station / Type', 'Fuel', 'Qty', 'Rate', 'Amount', 'Odometer', 'Reserve Split', 'Mode']],
       body: fuelEntries.map((e) => [
         formatDate(e.date, 'DD/MM/YYYY'),
         e.stationName || '—',
-        e.brand || '—',
         e.fuelType || '—',
         Number(e.quantity || 0).toFixed(2),
         Number(e.pricePerUnit || 0).toFixed(2),
         pdfCurrency(e.amountPaid || 0, false),
-        `${e.odometer} km`,
-        e.fillingType === 'Ride Only' ? 'No Refuel' : (e.fillingType || 'Full'),
+        e.speedometerPrev && e.speedometerCurr
+          ? `${e.odometer} km (${e.speedometerPrev}->${e.speedometerCurr})`
+          : `${e.odometer} km`,
+        e.hitReserve || Number(e.beforeReserveKm) > 0 || Number(e.afterReserveKm) > 0
+          ? `B:${Number(e.beforeReserveKm || 0)} + A:${Number(e.afterReserveKm || 0)} km`
+          : '—',
+        e.fillingType === 'no_refuel' || e.fillingType === 'Ride Only' ? 'No Refuel' : (e.fillingType || 'Full'),
       ]),
       theme: 'grid',
       headStyles: {
         fillColor: PALETTE.ocean,
         textColor: [255, 255, 255],
-        fontSize: 7.5,
+        fontSize: 7.2,
         fontStyle: 'bold',
       },
       bodyStyles: {
-        fontSize: 7,
+        fontSize: 6.8,
         textColor: PALETTE.ink,
       },
       alternateRowStyles: {
         fillColor: [238, 247, 254],
       },
       columnStyles: {
+        3: { halign: 'right' },
         4: { halign: 'right' },
-        5: { halign: 'right' },
-        6: { halign: 'right', fontStyle: 'bold', textColor: [4, 120, 87] },
-        7: { halign: 'right' },
+        5: { halign: 'right', fontStyle: 'bold', textColor: [4, 120, 87] },
+        6: { halign: 'right' },
       },
     })
     currentY = doc.lastAutoTable.finalY + 8

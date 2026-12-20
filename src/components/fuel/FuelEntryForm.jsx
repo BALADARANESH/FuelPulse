@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo } from 'react'
 import dayjs from 'dayjs'
 import {
   Fuel, DollarSign, Gauge, Calendar, MapPin, Upload,
-  AlertTriangle, Check, Layers, Plus, RotateCcw, AlertCircle
+  AlertTriangle, Check, Layers, Plus, RotateCcw, AlertCircle,
+  ArrowLeftRight, Droplets
 } from 'lucide-react'
 import {
   INDIAN_FUEL_BRANDS, FUEL_TYPES, PAYMENT_METHODS, formatNumber, formatDistance, formatCurrency
@@ -60,9 +61,40 @@ const FuelEntryForm = ({
   // Calculation mode: 'amount' (Method A) vs 'quantity' (Method B)
   const [calcMode, setCalcMode] = useState('amount')
 
-  // Odometer entry mode: 'trip' (+ Distance Ridden) vs 'reading' (Total Odometer)
-  const [odoMode, setOdoMode] = useState('trip')
+  // Odometer entry mode: 'trip' (+ Distance Ridden) | 'speedometer_diff' (Current − Prev Refill) | 'reading' (Total Odometer)
+  const [odoMode, setOdoMode] = useState(
+    initialData?.odometerMode ||
+      (initialData?.speedometerPrev && initialData?.speedometerCurr ? 'speedometer_diff' : 'trip')
+  )
   const [tripDistanceInput, setTripDistanceInput] = useState('')
+
+  // Speedometer Diff Calculator fields
+  const [speedoPrev, setSpeedoPrev] = useState(
+    initialData?.speedometerPrev ? String(initialData.speedometerPrev) : ''
+  )
+  const [speedoCurr, setSpeedoCurr] = useState(
+    initialData?.speedometerCurr
+      ? String(initialData.speedometerCurr)
+      : initialData?.odometer
+      ? String(initialData.odometer)
+      : ''
+  )
+
+  // Reserve Tank Fuel Split (Before Reserve vs After Reserve km)
+  const [hitReserve, setHitReserve] = useState(
+    Boolean(
+      initialData?.hitReserve ||
+        Number(initialData?.beforeReserveKm) > 0 ||
+        Number(initialData?.afterReserveKm) > 0
+    )
+  )
+  const [beforeReserveKm, setBeforeReserveKm] = useState(
+    initialData?.beforeReserveKm ? String(initialData.beforeReserveKm) : ''
+  )
+  const [afterReserveKm, setAfterReserveKm] = useState(
+    initialData?.afterReserveKm ? String(initialData.afterReserveKm) : ''
+  )
+  const [reserveCalcMode, setReserveCalcMode] = useState('sum') // 'sum' (Before + After = Total) | 'split' (Split fixed total into Before + After)
 
   const [date, setDate] = useState(
     initialData?.date
@@ -91,6 +123,28 @@ const FuelEntryForm = ({
     return Number(activeVehicle?.currentOdometer || activeVehicle?.initialOdometer || 0)
   }, [activeVehicle])
 
+  // Latest refuel's speedometer reading for this vehicle (used by Speedometer Diff option)
+  const lastRefuelOdometer = useMemo(() => {
+    if (!fuelEntries?.length || !vehicleId) return prevKnownOdometer
+    const vehicleRefuels = fuelEntries
+      .filter(
+        (e) =>
+          e.vehicleId === vehicleId &&
+          e.id !== initialData?.id &&
+          e.fillingType !== 'no_refuel' &&
+          e.entryMode !== 'no_refuel' &&
+          (Number(e.quantity) || 0) > 0
+      )
+      .sort((a, b) => {
+        const odoDiff = (Number(b.odometer) || 0) - (Number(a.odometer) || 0)
+        if (odoDiff !== 0) return odoDiff
+        const dA = a.date?.toDate ? a.date.toDate().getTime() : new Date(a.date).getTime()
+        const dB = b.date?.toDate ? b.date.toDate().getTime() : new Date(b.date).getTime()
+        return dB - dA
+      })
+    return Number(vehicleRefuels[0]?.odometer || prevKnownOdometer || 0)
+  }, [fuelEntries, vehicleId, initialData?.id, prevKnownOdometer])
+
   // When active vehicle changes, update defaults
   useEffect(() => {
     if (activeVehicle && !initialData) {
@@ -98,8 +152,12 @@ const FuelEntryForm = ({
       if (activeVehicle.currentOdometer) {
         setOdometer(String(activeVehicle.currentOdometer))
       }
+      if (!speedoPrev) {
+        const baseline = lastRefuelOdometer || activeVehicle.currentOdometer || activeVehicle.initialOdometer || 0
+        if (baseline > 0) setSpeedoPrev(String(baseline))
+      }
     }
-  }, [activeVehicle, initialData])
+  }, [activeVehicle, initialData, lastRefuelOdometer])
 
   // If initialData has distance, fill tripDistanceInput
   useEffect(() => {
@@ -168,6 +226,13 @@ const FuelEntryForm = ({
     const addedKm = parseDistanceExpression(val)
     const newOdo = prevKnownOdometer + addedKm
     setOdometer(String(newOdo))
+    if (hitReserve && beforeReserveKm !== '') {
+      const b = parseFloat(beforeReserveKm) || 0
+      if (addedKm >= b) {
+        setReserveCalcMode('split')
+        setAfterReserveKm(String(Number((addedKm - b).toFixed(1))))
+      }
+    }
   }
 
   const handleQuickAddKm = (km) => {
@@ -176,11 +241,108 @@ const FuelEntryForm = ({
     const nextExpr = tripDistanceInput.trim() ? `${tripDistanceInput.trim()}+${km}` : String(km)
     setTripDistanceInput(nextExpr)
     setOdometer(String(prevKnownOdometer + nextAdded))
+    if (hitReserve && beforeReserveKm !== '') {
+      const b = parseFloat(beforeReserveKm) || 0
+      if (nextAdded >= b) {
+        setReserveCalcMode('split')
+        setAfterReserveKm(String(Number((nextAdded - b).toFixed(1))))
+      }
+    }
   }
 
   const handleResetTripDistance = () => {
     setTripDistanceInput('')
     setOdometer(String(prevKnownOdometer))
+  }
+
+  // Handle Speedometer Diff (Current Speedometer - Previous Refill Speedometer)
+  const syncSpeedometerDiff = (nextPrevRaw, nextCurrRaw) => {
+    const p = parseFloat(nextPrevRaw)
+    const c = parseFloat(nextCurrRaw)
+    if (!isNaN(p) && !isNaN(c) && p > 0 && c > 0) {
+      const diff = Number(Math.abs(c - p).toFixed(1))
+      const resultingOdo = Math.max(c, p)
+      setTripDistanceInput(String(diff))
+      setOdometer(String(resultingOdo))
+      if (hitReserve && beforeReserveKm !== '') {
+        const b = parseFloat(beforeReserveKm) || 0
+        if (diff >= b) {
+          setReserveCalcMode('split')
+          setAfterReserveKm(String(Number((diff - b).toFixed(1))))
+        }
+      }
+    } else if (!isNaN(c) && c > 0) {
+      setOdometer(String(c))
+      const diff = Math.max(0, c - prevKnownOdometer)
+      setTripDistanceInput(String(diff))
+    }
+  }
+
+  const handleSpeedoPrevChange = (val) => {
+    setSpeedoPrev(val)
+    syncSpeedometerDiff(val, speedoCurr)
+  }
+
+  const handleSpeedoCurrChange = (val) => {
+    setSpeedoCurr(val)
+    syncSpeedometerDiff(speedoPrev, val)
+  }
+
+  const handleSwapSpeedo = () => {
+    const nextPrev = speedoCurr
+    const nextCurr = speedoPrev
+    setSpeedoPrev(nextPrev)
+    setSpeedoCurr(nextCurr)
+    syncSpeedometerDiff(nextPrev, nextCurr)
+  }
+
+  // Handle Reserve Before / After km updates cleanly in both 'sum' and 'split' modes
+  const handleToggleReserve = (enabled) => {
+    setHitReserve(enabled)
+    if (enabled) {
+      const currentTotal = calculatedTripKm
+      if (odoMode === 'speedometer_diff' || odoMode === 'reading' || currentTotal > 0) {
+        setReserveCalcMode('split')
+        if (beforeReserveKm !== '' && currentTotal >= (parseFloat(beforeReserveKm) || 0)) {
+          const b = parseFloat(beforeReserveKm) || 0
+          setAfterReserveKm(String(Number((currentTotal - b).toFixed(1))))
+        }
+      } else {
+        setReserveCalcMode('sum')
+      }
+    }
+  }
+
+  const handleBeforeReserveChange = (val) => {
+    setBeforeReserveKm(val)
+    const b = Math.max(0, parseFloat(val) || 0)
+    const currentTotal = calculatedTripKm
+    if (reserveCalcMode === 'split' && currentTotal > 0 && b <= currentTotal && val !== '') {
+      setAfterReserveKm(String(Number((currentTotal - b).toFixed(1))))
+    } else {
+      setReserveCalcMode('sum')
+      const a = Math.max(0, parseFloat(afterReserveKm) || 0)
+      const combined = Number((b + a).toFixed(1))
+      if (odoMode === 'trip' || combined > currentTotal) {
+        setTripDistanceInput(combined > 0 ? String(combined) : '')
+        setOdometer(String(prevKnownOdometer + combined))
+      }
+    }
+  }
+
+  const handleAfterReserveChange = (val) => {
+    setAfterReserveKm(val)
+    const a = Math.max(0, parseFloat(val) || 0)
+    const currentTotal = calculatedTripKm
+    if (reserveCalcMode === 'split' && currentTotal > 0 && beforeReserveKm === '' && a <= currentTotal && val !== '') {
+      setBeforeReserveKm(String(Number((currentTotal - a).toFixed(1))))
+    } else if (reserveCalcMode === 'sum' || odoMode === 'trip') {
+      setReserveCalcMode('sum')
+      const b = Math.max(0, parseFloat(beforeReserveKm) || 0)
+      const combined = Number((b + a).toFixed(1))
+      setTripDistanceInput(combined > 0 ? String(combined) : '')
+      setOdometer(String(prevKnownOdometer + combined))
+    }
   }
 
   // Handle Absolute Odometer change
@@ -199,13 +361,48 @@ const FuelEntryForm = ({
       if (o >= prevKnownOdometer) {
         setTripDistanceInput(String(o - prevKnownOdometer))
       }
+    } else if (mode === 'speedometer_diff') {
+      const baseline = speedoPrev || String(lastRefuelOdometer || prevKnownOdometer || '')
+      setSpeedoPrev(baseline)
+      if (!speedoCurr && odometer && Number(odometer) !== Number(baseline)) {
+        setSpeedoCurr(odometer)
+        syncSpeedometerDiff(baseline, odometer)
+      } else {
+        syncSpeedometerDiff(baseline, speedoCurr)
+      }
     }
   }
 
   const calculatedTripKm = useMemo(() => {
+    if (odoMode === 'speedometer_diff') {
+      const p = parseFloat(speedoPrev) || 0
+      const c = parseFloat(speedoCurr) || 0
+      if (p > 0 && c > 0) return Number(Math.abs(c - p).toFixed(1))
+    }
+    if (odoMode === 'trip') {
+      const parsed = parseDistanceExpression(tripDistanceInput)
+      if (parsed > 0) return parsed
+    }
     const o = parseFloat(odometer) || 0
-    return Math.max(0, o - prevKnownOdometer)
-  }, [odometer, prevKnownOdometer])
+    return Math.max(0, Number((o - prevKnownOdometer).toFixed(1)))
+  }, [odoMode, speedoPrev, speedoCurr, tripDistanceInput, odometer, prevKnownOdometer])
+
+  const reservePreview = useMemo(() => {
+    if (!hitReserve) return null
+    const b = Math.max(0, parseFloat(beforeReserveKm) || 0)
+    const a = Math.max(0, parseFloat(afterReserveKm) || 0)
+    const combined = Number((b + a).toFixed(1))
+    const q = parseFloat(quantity) || 0
+    return {
+      before: b,
+      after: a,
+      combined,
+      mainTankMileage: q > 0 && b > 0 ? Number((b / q).toFixed(2)) : 0,
+      overallMileage: q > 0 && (calculatedTripKm > 0 || combined > 0)
+        ? Number((Math.max(calculatedTripKm, combined) / q).toFixed(2))
+        : 0,
+    }
+  }, [hitReserve, beforeReserveKm, afterReserveKm, quantity, calculatedTripKm])
 
   // Live Service Impact
   const serviceImpact = useMemo(() => {
@@ -250,15 +447,27 @@ const FuelEntryForm = ({
     }
 
     const o = parseFloat(odometer)
-    const tripKm = calculatedTripKm
+    const beforeRes = hitReserve ? Math.max(0, parseFloat(beforeReserveKm) || 0) : 0
+    const afterRes = hitReserve ? Math.max(0, parseFloat(afterReserveKm) || 0) : 0
+    const reserveTotal = Number((beforeRes + afterRes).toFixed(1))
+    const tripKm = calculatedTripKm > 0 ? calculatedTripKm : reserveTotal
+    const finalOdo = !isNaN(o) && o > 0 ? o : prevKnownOdometer + tripKm
 
-    if (isNaN(o) || o < 0) {
-      setError('Please provide a valid odometer reading or distance ridden.')
+    const spPrev = parseFloat(speedoPrev) || 0
+    const spCurr = parseFloat(speedoCurr) || 0
+
+    if (isNaN(finalOdo) || finalOdo < 0) {
+      setError('Please provide a valid odometer reading, speedometer difference, or distance ridden.')
+      return
+    }
+
+    if (hitReserve && beforeRes === 0 && afterRes === 0) {
+      setError('Please enter Before Reserve or After Reserve kilometers (or turn off Reserve toggle).')
       return
     }
 
     if (entryMode === 'no_refuel') {
-      if (tripKm <= 0 && o <= prevKnownOdometer) {
+      if (tripKm <= 0 && finalOdo <= prevKnownOdometer) {
         setError('Please enter how many kilometers you rode (e.g. 20 km).')
         return
       }
@@ -273,15 +482,25 @@ const FuelEntryForm = ({
           pricePerUnit: 0,
           quantity: 0,
           amountPaid: 0,
-          odometer: o,
+          odometer: finalOdo,
           distance: tripKm,
+          odometerMode: odoMode,
+          speedometerPrev: odoMode === 'speedometer_diff' ? spPrev : 0,
+          speedometerCurr: odoMode === 'speedometer_diff' ? spCurr : 0,
+          hitReserve: Boolean(hitReserve),
+          beforeReserveKm: beforeRes,
+          afterReserveKm: afterRes,
           fillingType: 'no_refuel',
           paymentMethod: 'N/A',
-          notes: notes.trim() || `Rode +${tripKm} km without refuelling`,
+          notes:
+            notes.trim() ||
+            (hitReserve
+              ? `Rode +${tripKm} km without refuelling (${beforeRes} km before reserve + ${afterRes} km after reserve)`
+              : `Rode +${tripKm} km without refuelling`),
           receiptURL: '',
         })
         if (activeVehicle) {
-          checkAndTriggerServiceAlert(activeVehicle, o, user)
+          checkAndTriggerServiceAlert(activeVehicle, finalOdo, user)
         }
       } catch (err) {
         console.error(err)
@@ -324,8 +543,14 @@ const FuelEntryForm = ({
         pricePerUnit: p,
         quantity: q,
         amountPaid: a,
-        odometer: o,
+        odometer: finalOdo,
         distance: tripKm,
+        odometerMode: odoMode,
+        speedometerPrev: odoMode === 'speedometer_diff' ? spPrev : 0,
+        speedometerCurr: odoMode === 'speedometer_diff' ? spCurr : 0,
+        hitReserve: Boolean(hitReserve),
+        beforeReserveKm: beforeRes,
+        afterReserveKm: afterRes,
         fillingType,
         paymentMethod,
         notes,
@@ -334,7 +559,7 @@ const FuelEntryForm = ({
 
       // Check if this new odometer reading triggers a service due soon or overdue email alert!
       if (activeVehicle) {
-        checkAndTriggerServiceAlert(activeVehicle, o, user)
+        checkAndTriggerServiceAlert(activeVehicle, finalOdo, user)
       }
     } catch (err) {
       console.error(err)
@@ -656,8 +881,8 @@ const FuelEntryForm = ({
             </span>
           </div>
 
-          {/* Toggle between Distance Ridden and Total Odometer */}
-          <div className="flex items-center gap-1 bg-white dark:bg-storm-800 p-1 rounded-xl border border-storm-200 dark:border-storm-700 text-xs self-start sm:self-auto">
+          {/* Toggle between Distance Ridden, Speedometer Diff (Current − Prev Refill), and Total Odometer */}
+          <div className="flex flex-wrap items-center gap-1 bg-white dark:bg-storm-800 p-1 rounded-xl border border-storm-200 dark:border-storm-700 text-xs self-start sm:self-auto">
             <button
               type="button"
               onClick={() => handleOdoModeChange('trip')}
@@ -667,7 +892,18 @@ const FuelEntryForm = ({
                   : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
               }`}
             >
-              + Distance Ridden (km)
+              + Distance Ridden
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOdoModeChange('speedometer_diff')}
+              className={`px-2.5 py-1 rounded-lg transition-colors font-semibold ${
+                odoMode === 'speedometer_diff'
+                  ? 'bg-electric-600 text-white shadow-sm'
+                  : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
+              }`}
+            >
+              Speedometer Diff
             </button>
             <button
               type="button"
@@ -678,7 +914,7 @@ const FuelEntryForm = ({
                   : 'text-storm-600 dark:text-slate-400 hover:text-storm-900 dark:hover:text-white'
               }`}
             >
-              Total Odometer (km)
+              Total Odometer
             </button>
           </div>
         </div>
@@ -688,12 +924,12 @@ const FuelEntryForm = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="label">
-                  Distance Ridden Since Last Log *
+                  Distance Ridden Since Last Log {!hitReserve && '*'}
                 </label>
                 <div className="relative">
                   <input
                     type="text"
-                    required
+                    required={!hitReserve}
                     value={tripDistanceInput}
                     onChange={(e) => handleTripDistanceChange(e.target.value)}
                     placeholder="e.g. 40 or 40+90+100"
@@ -745,6 +981,65 @@ const FuelEntryForm = ({
               </button>
             </div>
           </div>
+        ) : odoMode === 'speedometer_diff' ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-11 gap-2 items-end">
+              <div className="sm:col-span-5">
+                <div className="flex items-center justify-between">
+                  <label className="label">Previous Refill Speedometer (km) *</label>
+                  {lastRefuelOdometer > 0 && Number(speedoPrev) !== lastRefuelOdometer && (
+                    <button
+                      type="button"
+                      onClick={() => handleSpeedoPrevChange(String(lastRefuelOdometer))}
+                      className="text-[10px] font-bold text-coastal-blue hover:underline mb-1"
+                    >
+                      Use Last Refill ({lastRefuelOdometer})
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="number"
+                  required
+                  value={speedoPrev}
+                  onChange={(e) => handleSpeedoPrevChange(e.target.value)}
+                  placeholder="e.g. 6805"
+                  className="input-field font-mono font-bold text-storm-900 dark:text-white"
+                />
+              </div>
+
+              <div className="sm:col-span-1 flex justify-center pb-1">
+                <button
+                  type="button"
+                  onClick={handleSwapSpeedo}
+                  title="Swap readings"
+                  className="p-2 rounded-xl bg-white dark:bg-storm-800 border border-storm-200 dark:border-storm-700 text-coastal-blue hover:bg-coastal-sky/20 transition-colors"
+                >
+                  <ArrowLeftRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="sm:col-span-5">
+                <label className="label">Current Speedometer (km) *</label>
+                <input
+                  type="number"
+                  required
+                  value={speedoCurr}
+                  onChange={(e) => handleSpeedoCurrChange(e.target.value)}
+                  placeholder="e.g. 6995"
+                  className="input-field font-mono font-bold text-electric-600 dark:text-electric-400"
+                />
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-coastal-sky/20 dark:bg-coastal-blue/15 border border-coastal-sky dark:border-coastal-blue/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-[#225073] dark:text-coastal-sky font-semibold">
+                Auto Difference: <span className="font-mono">|{speedoCurr || 0} − {speedoPrev || 0}|</span>
+              </span>
+              <span className="font-mono font-black text-emerald-700 dark:text-emerald-300 text-sm">
+                +{calculatedTripKm.toFixed(1)} km ridden
+              </span>
+            </div>
+          </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -770,6 +1065,107 @@ const FuelEntryForm = ({
             </div>
           </div>
         )}
+
+        {/* RESERVE FUEL TRACKER: Before Reserve & After Reserve */}
+        <div className="p-3 rounded-xl bg-[#FFFDF8] dark:bg-[#1B1826] border border-[#DFD7C4] dark:border-[#3A3650] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={hitReserve}
+                onChange={(e) => handleToggleReserve(e.target.checked)}
+                className="rounded border-storm-300 dark:border-navy-700 text-[#E07F5B] focus:ring-0 w-4 h-4"
+              />
+              <Droplets className="w-4 h-4 text-[#E07F5B] dark:text-coastal-peach" />
+              <span className="text-xs font-bold text-[#1E293B] dark:text-coastal-cream">
+                Reserve Mode (Track Before Reserve &amp; After Reserve km)
+              </span>
+            </label>
+
+            {hitReserve && calculatedTripKm > 0 && (
+              <div className="flex items-center gap-1 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setReserveCalcMode('sum')}
+                  className={`px-2 py-0.5 rounded-md border ${
+                    reserveCalcMode === 'sum'
+                      ? 'bg-[#E07F5B] text-white border-[#E07F5B]'
+                      : 'text-[#486B8A] border-[#DFD7C4] dark:border-[#3A3650]'
+                  }`}
+                >
+                  Sum (Before + After)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReserveCalcMode('split')}
+                  className={`px-2 py-0.5 rounded-md border ${
+                    reserveCalcMode === 'split'
+                      ? 'bg-coastal-blue text-white border-coastal-blue'
+                      : 'text-[#486B8A] border-[#DFD7C4] dark:border-[#3A3650]'
+                  }`}
+                >
+                  Split Total ({calculatedTripKm} km)
+                </button>
+              </div>
+            )}
+          </div>
+
+          {hitReserve && (
+            <div className="space-y-2.5 pt-1 border-t border-[#E6DFCF] dark:border-[#3A3650]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="label">Before Reserve (Main Tank km)</label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={beforeReserveKm}
+                      onChange={(e) => handleBeforeReserveChange(e.target.value)}
+                      placeholder="e.g. 30"
+                      className="input-field font-mono font-bold text-emerald-700 dark:text-emerald-300"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-storm-500">
+                      km
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="label">After Reserve (Reserve Run km)</label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={afterReserveKm}
+                      onChange={(e) => handleAfterReserveChange(e.target.value)}
+                      placeholder="e.g. 10"
+                      className="input-field font-mono font-bold text-[#A84D30] dark:text-coastal-peach"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-storm-500">
+                      km
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {reservePreview && (
+                <div className="p-2.5 rounded-xl bg-coastal-peach/20 dark:bg-coastal-peach/10 border border-coastal-peach/50 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="text-[#7A321A] dark:text-coastal-peach font-semibold">
+                    Split: <strong>{reservePreview.before} km</strong> before reserve + <strong>{reservePreview.after} km</strong> after reserve = <strong>{Math.max(calculatedTripKm, reservePreview.combined)} km total</strong>
+                  </span>
+                  {reservePreview.overallMileage > 0 && (
+                    <span className="font-mono font-black text-[#1E293B] dark:text-coastal-cream">
+                      Mileage: {reservePreview.overallMileage} km/L
+                      {reservePreview.mainTankMileage > 0 && ` (Main tank: ${reservePreview.mainTankMileage} km/L)`}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Live Calculation & Service Impact Preview */}
         <div className="p-2.5 rounded-xl bg-white/80 dark:bg-storm-950/80 border border-storm-200/80 dark:border-storm-800 text-xs flex flex-wrap items-center justify-between gap-2">

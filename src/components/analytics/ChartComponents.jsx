@@ -210,3 +210,30 @@ export const YearlyExpenseChart = ({ data = [] }) => {
     </div>
   )
 }
+
+/* 9. Before Reserve vs After Reserve Distance (Stacked Bar Chart) */
+export const ReserveDistanceSplitChart = ({ data = [] }) => {
+  const reserveRows = data.filter((d) => (Number(d.beforeReserveKm) || 0) > 0 || (Number(d.afterReserveKm) || 0) > 0)
+  if (!reserveRows.length) {
+    return (
+      <div className="h-64 flex items-center justify-center text-xs text-slate-500">
+        Enable &ldquo;Reserve Mode&rdquo; on a fuel entry to compare Before Reserve vs After Reserve distance.
+      </div>
+    )
+  }
+  return (
+    <div className="w-full" style={{ minHeight: 272 }}>
+      <ResponsiveContainer width="100%" height={272} minWidth={0} debounce={80}>
+        <BarChart data={reserveRows} margin={{ top: 10, right: 10, left: -10, bottom: 0 }} barCategoryGap="24%">
+          <CartesianGrid strokeDasharray="3 3" stroke="#619DC6" opacity={0.2} />
+          <XAxis dataKey="label" stroke="#619DC6" fontSize={11} tickLine={false} />
+          <YAxis stroke="#619DC6" fontSize={11} tickLine={false} tickFormatter={(v) => `${v} km`} />
+          <Tooltip cursor={BAR_CURSOR} content={<CustomTooltip formatter={(v) => formatDistance(v)} />} />
+          <Legend verticalAlign="bottom" height={32} formatter={(v) => <span className="text-xs font-medium">{v}</span>} />
+          <Bar isAnimationActive={false} maxBarSize={48} stackId="res" dataKey="beforeReserveKm" name="Before Reserve (Main)" fill="#2E9E7F" radius={[0, 0, 0, 0]} />
+          <Bar isAnimationActive={false} maxBarSize={48} stackId="res" dataKey="afterReserveKm" name="After Reserve (Reserve)" fill="#E07F5B" radius={[6, 6, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}

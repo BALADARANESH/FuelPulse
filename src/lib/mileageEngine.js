@@ -9,18 +9,29 @@ import dayjs from 'dayjs'
  * @returns {Object} { distance, mileage, costPerKm }
  */
 export const getEntryEfficiency = (entry, prevEntry = null, vehicle = null) => {
-  if (!entry) return { distance: 0, mileage: 0, costPerKm: 0 }
+  if (!entry) return { distance: 0, mileage: 0, costPerKm: 0, hitReserve: false, beforeReserveKm: 0, afterReserveKm: 0, beforeReserveMileage: 0 }
   const isElectric = entry.fuelType === 'Electric' || vehicle?.fuelType === 'Electric'
   const qty = Number(entry.quantity) || 0
   const amt = Number(entry.amountPaid) || 0
   const odo = Number(entry.odometer) || 0
 
-  // 1. Check explicit distance saved on the entry (e.g. from "+Distance Ridden" field)
-  let dist = Number(entry.distance) || 0
+  const beforeReserveKm = Number(entry.beforeReserveKm) || 0
+  const afterReserveKm = Number(entry.afterReserveKm) || 0
+  const hitReserve = Boolean(entry.hitReserve || beforeReserveKm > 0 || afterReserveKm > 0)
 
-  // 2. Fallback to odometer difference with previous entry or initial vehicle odometer
+  // 1. Check explicit distance saved on the entry (or Before + After Reserve sum)
+  let dist = Number(entry.distance) || 0
+  if (dist <= 0 && (beforeReserveKm > 0 || afterReserveKm > 0)) {
+    dist = Number((beforeReserveKm + afterReserveKm).toFixed(2))
+  }
+
+  // 2. Fallback to speedometer diff or odometer difference with previous entry
   if (dist <= 0) {
-    if (prevEntry) {
+    const spPrev = Number(entry.speedometerPrev) || 0
+    const spCurr = Number(entry.speedometerCurr) || 0
+    if (spPrev > 0 && spCurr > 0 && spCurr !== spPrev) {
+      dist = Math.abs(spCurr - spPrev)
+    } else if (prevEntry) {
       const prevOdo = Number(prevEntry.odometer) || 0
       if (odo > prevOdo) dist = odo - prevOdo
     } else if (vehicle?.initialOdometer) {
@@ -36,12 +47,21 @@ export const getEntryEfficiency = (entry, prevEntry = null, vehicle = null) => {
     mileage = Number(entry.mileage)
   }
 
+  const beforeReserveMileage =
+    !isElectric && beforeReserveKm > 0 && qty > 0
+      ? Number((beforeReserveKm / qty).toFixed(2))
+      : 0
+
   const costPerKm = dist > 0 && amt > 0 ? amt / dist : 0
 
   return {
     distance: dist,
     mileage: Number(mileage.toFixed(2)),
     costPerKm: Number(costPerKm.toFixed(2)),
+    hitReserve,
+    beforeReserveKm,
+    afterReserveKm,
+    beforeReserveMileage,
   }
 }
 
@@ -139,6 +159,16 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
       costPerKm: 0,
       segments: [],
       monthlyTrends: [],
+      reserveStats: {
+        reserveEventsCount: 0,
+        totalBeforeReserveKm: 0,
+        totalAfterReserveKm: 0,
+        avgBeforeReserveKm: 0,
+        avgAfterReserveKm: 0,
+        mainTankSharePct: 100,
+        reserveSharePct: 0,
+        beforeReserveMileage: 0,
+      },
       reason: 'No fuel entries recorded yet.',
     }
   }
@@ -155,11 +185,16 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
   let totalExpense = 0
   let totalFuel = 0
   let totalComputedDistance = 0
+  let totalBeforeReserveKm = 0
+  let totalAfterReserveKm = 0
+  let reserveEventsCount = 0
+  let reserveCycleFuel = 0
 
   // Calculate per-entry efficiency
   sorted.forEach((e, idx) => {
+    const qty = Number(e.quantity) || 0
     totalExpense += Number(e.amountPaid) || 0
-    totalFuel += Number(e.quantity) || 0
+    totalFuel += qty
 
     const prev = idx > 0 ? sorted[idx - 1] : null
     const eff = getEntryEfficiency(e, prev, vehicle)
@@ -167,6 +202,13 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
     e.calculatedMileage = eff.mileage
     e.calculatedCostPerKm = eff.costPerKm
     totalComputedDistance += eff.distance
+
+    if (eff.hitReserve) {
+      reserveEventsCount += 1
+      totalBeforeReserveKm += eff.beforeReserveKm
+      totalAfterReserveKm += eff.afterReserveKm
+      if (qty > 0) reserveCycleFuel += qty
+    }
   })
 
   const minOdo = Number(sorted[0]?.odometer) || 0
@@ -313,12 +355,20 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
           totalDistance: 0,
           totalFuel: 0,
           totalCost: 0,
+          beforeReserveKm: 0,
+          afterReserveKm: 0,
+          normalDistanceKm: 0,
           count: 0,
         }
       }
+      const segBefore = Number(seg.entry?.beforeReserveKm) || 0
+      const segAfter = Number(seg.entry?.afterReserveKm) || 0
       monthlyMap[monthKey].totalDistance += seg.distance
       monthlyMap[monthKey].totalFuel += seg.fuelConsumed
       monthlyMap[monthKey].totalCost += seg.cost
+      monthlyMap[monthKey].beforeReserveKm += segBefore
+      monthlyMap[monthKey].afterReserveKm += segAfter
+      monthlyMap[monthKey].normalDistanceKm += segBefore > 0 || segAfter > 0 ? segBefore : seg.distance
       monthlyMap[monthKey].count += 1
     })
   } else {
@@ -333,12 +383,21 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
           totalDistance: 0,
           totalFuel: 0,
           totalCost: 0,
+          beforeReserveKm: 0,
+          afterReserveKm: 0,
+          normalDistanceKm: 0,
           count: 0,
         }
       }
-      monthlyMap[monthKey].totalDistance += Number(e.computedDistance) || 0
+      const eDist = Number(e.computedDistance) || 0
+      const eBefore = Number(e.beforeReserveKm) || 0
+      const eAfter = Number(e.afterReserveKm) || 0
+      monthlyMap[monthKey].totalDistance += eDist
       monthlyMap[monthKey].totalFuel += Number(e.quantity) || 0
       monthlyMap[monthKey].totalCost += Number(e.amountPaid) || 0
+      monthlyMap[monthKey].beforeReserveKm += eBefore
+      monthlyMap[monthKey].afterReserveKm += eAfter
+      monthlyMap[monthKey].normalDistanceKm += eBefore > 0 || eAfter > 0 ? eBefore : eDist
       monthlyMap[monthKey].count += 1
     })
   }
@@ -368,6 +427,8 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
     const dist = Number(e.computedDistance) || 0
     const qty = Number(e.quantity) || 0
     const amt = Number(e.amountPaid) || 0
+    const beforeKm = Number(e.beforeReserveKm) || 0
+    const afterKm = Number(e.afterReserveKm) || 0
     return {
       key: `${e.id || i}`,
       label: `${dayjs(rawDate).format('DD MMM')} · ${e.odometer}km`,
@@ -375,10 +436,27 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
       totalFuel: qty,
       totalCost: amt,
       totalExpense: amt,
+      beforeReserveKm: beforeKm,
+      afterReserveKm: afterKm,
+      normalDistanceKm: beforeKm > 0 || afterKm > 0 ? beforeKm : dist,
       mileage: Number(e.calculatedMileage || (dist > 0 && qty > 0 ? (isElectric ? (qty / dist) * 100 : dist / qty) : overallAverage || 0)).toFixed ? Number(Number(e.calculatedMileage || (dist > 0 && qty > 0 ? (isElectric ? (qty / dist) * 100 : dist / qty) : overallAverage || 0)).toFixed(2)) : 0,
       costPerKm: dist > 0 && amt > 0 ? Number((amt / dist).toFixed(2)) : 0,
     }
   })
+
+  const reserveCombined = totalBeforeReserveKm + totalAfterReserveKm
+  const reserveStats = {
+    reserveEventsCount,
+    totalBeforeReserveKm: Number(totalBeforeReserveKm.toFixed(1)),
+    totalAfterReserveKm: Number(totalAfterReserveKm.toFixed(1)),
+    avgBeforeReserveKm: reserveEventsCount > 0 ? Number((totalBeforeReserveKm / reserveEventsCount).toFixed(1)) : 0,
+    avgAfterReserveKm: reserveEventsCount > 0 ? Number((totalAfterReserveKm / reserveEventsCount).toFixed(1)) : 0,
+    mainTankSharePct: reserveCombined > 0 ? Math.round((totalBeforeReserveKm / reserveCombined) * 100) : 100,
+    reserveSharePct: reserveCombined > 0 ? Math.round((totalAfterReserveKm / reserveCombined) * 100) : 0,
+    beforeReserveMileage: !isElectric && reserveCycleFuel > 0 && totalBeforeReserveKm > 0
+      ? Number((totalBeforeReserveKm / reserveCycleFuel).toFixed(2))
+      : 0,
+  }
 
   const chartTrends = monthlyTrends.length <= 1 && entryTrends.length > 1 ? entryTrends : monthlyTrends
 
@@ -399,6 +477,7 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
     monthlyTrends,
     entryTrends,
     chartTrends,
+    reserveStats,
     reason: hasFullSegments
       ? null
       : overallAverage > 0

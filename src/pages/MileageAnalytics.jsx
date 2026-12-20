@@ -5,7 +5,7 @@ dayjs.extend(isBetween)
 
 import {
   BarChart3, Calendar, Filter, Zap, DollarSign,
-  Route, Fuel, TrendingUp, PieChart as PieIcon
+  Route, Fuel, TrendingUp, PieChart as PieIcon, Droplets
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useVehicle } from '../context/VehicleContext'
@@ -22,7 +22,8 @@ import {
   VehicleExpensePieChart,
   StationUsagePieChart,
   CostPerKmChart,
-  YearlyExpenseChart
+  YearlyExpenseChart,
+  ReserveDistanceSplitChart
 } from '../components/analytics/ChartComponents'
 
 const MileageAnalytics = () => {
@@ -298,6 +299,49 @@ const MileageAnalytics = () => {
           </div>
         </div>
 
+        {metrics.reserveStats && metrics.reserveStats.reserveEventsCount > 0 && (
+          <div className="mt-4 pt-4 border-t border-[#E6DFCF] dark:border-[#3A3650] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-[#7A321A] dark:text-coastal-peach flex items-center gap-1.5">
+                <Droplets className="w-4 h-4 text-[#E07F5B]" />
+                <span>Reserve Tank Performance ({metrics.reserveStats.reserveEventsCount} Reserve Cycles)</span>
+              </span>
+              {metrics.reserveStats.beforeReserveMileage > 0 && (
+                <span className="font-mono font-bold text-[#1E293B] dark:text-coastal-cream">
+                  Before-Reserve Mileage: {formatMileage(metrics.reserveStats.beforeReserveMileage, targetVehicle?.fuelType)}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50">
+                <span className="block text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300">Before Reserve Total</span>
+                <span className="font-mono font-black text-sm text-emerald-900 dark:text-emerald-100">
+                  {formatDistance(metrics.reserveStats.totalBeforeReserveKm)} ({metrics.reserveStats.mainTankSharePct}%)
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800/50">
+                <span className="block text-[10px] uppercase font-bold text-[#A84D30] dark:text-coastal-peach">After Reserve Total</span>
+                <span className="font-mono font-black text-sm text-[#7A321A] dark:text-coastal-cream">
+                  {formatDistance(metrics.reserveStats.totalAfterReserveKm)} ({metrics.reserveStats.reserveSharePct}%)
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#FAF7EE] dark:bg-[#1E1B2B] border border-[#E6DFCF] dark:border-[#3A3650]">
+                <span className="block text-[10px] uppercase font-bold text-[#486B8A] dark:text-coastal-sky">Avg Before Reserve</span>
+                <span className="font-mono font-black text-sm text-[#1E293B] dark:text-coastal-cream">
+                  {formatDistance(metrics.reserveStats.avgBeforeReserveKm)} / fill
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#FAF7EE] dark:bg-[#1E1B2B] border border-[#E6DFCF] dark:border-[#3A3650]">
+                <span className="block text-[10px] uppercase font-bold text-[#486B8A] dark:text-coastal-sky">Avg Reserve Run</span>
+                <span className="font-mono font-black text-sm text-[#1E293B] dark:text-coastal-cream">
+                  {formatDistance(metrics.reserveStats.avgAfterReserveKm)} / fill
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {metrics.reason && (
           <p className="text-xs text-[#8A3B22] dark:text-coastal-peach text-center mt-3 pt-3 border-t border-[#E6DFCF] dark:border-[#3A3650]">
             ℹ️ {metrics.reason}
@@ -305,7 +349,7 @@ const MileageAnalytics = () => {
         )}
       </div>
 
-      {/* ALL 8 REQUIRED RECHARTS CHARTS */}
+      {/* ALL REQUIRED RECHARTS CHARTS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Chart 1: Monthly Fuel Expenditure (Bar) */}
         <div className="card">
@@ -380,6 +424,15 @@ const MileageAnalytics = () => {
             <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">8. Yearly Fuel Expenditure Comparison</h3>
           </div>
           <YearlyExpenseChart data={chartDatasets.yearlySeries} />
+        </div>
+
+        {/* Chart 9: Before Reserve vs After Reserve Breakdown */}
+        <div className="card lg:col-span-2">
+          <div className="flex items-center gap-2 mb-3">
+            <Droplets className="w-4 h-4 text-[#E07F5B]" />
+            <h3 className="text-sm font-bold text-[#1E293B] dark:text-coastal-cream">9. Before Reserve vs After Reserve Distance</h3>
+          </div>
+          <ReserveDistanceSplitChart data={metrics.chartTrends || metrics.monthlyTrends} />
         </div>
       </div>
     </div>

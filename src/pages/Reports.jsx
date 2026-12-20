@@ -457,16 +457,23 @@ const Reports = () => {
                         <td className="py-2 px-3 text-right font-bold text-emerald-700 dark:text-emerald-300">
                           {formatCurrency(e.amountPaid || 0)}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono">{e.odometer} km</td>
+                        <td className="py-2 px-3 text-right font-mono">
+                          <div>{e.odometer} km</div>
+                          {(e.hitReserve || Number(e.beforeReserveKm) > 0 || Number(e.afterReserveKm) > 0) && (
+                            <div className="text-[10px] text-[#A84D30] dark:text-coastal-peach">
+                              Res: {Number(e.beforeReserveKm || 0)}+{Number(e.afterReserveKm || 0)} km
+                            </div>
+                          )}
+                        </td>
                         <td className="py-2 px-3 text-center">
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              e.fillingType === 'Ride Only'
+                              e.fillingType === 'no_refuel' || e.fillingType === 'Ride Only'
                                 ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
                                 : 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200'
                             }`}
                           >
-                            {e.fillingType === 'Ride Only' ? 'No Refuel' : (e.fillingType || 'Full')}
+                            {e.fillingType === 'no_refuel' || e.fillingType === 'Ride Only' ? 'No Refuel' : (e.fillingType || 'Full')}
                           </span>
                         </td>
                       </tr>

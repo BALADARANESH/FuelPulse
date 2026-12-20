@@ -510,13 +510,19 @@ export const getFuelEntries = async (userId, vehicleId = null) => {
 }
 
 export const addFuelEntry = async (userId, entryData, options = {}) => {
-  const payload = {
+  const payload = stripUndefined({
     ...entryData,
-    quantity: Number(entryData.quantity),
-    amountPaid: Number(entryData.amountPaid),
-    pricePerUnit: Number(entryData.pricePerUnit),
-    odometer: Number(entryData.odometer),
-  }
+    quantity: Number(entryData.quantity || 0),
+    amountPaid: Number(entryData.amountPaid || 0),
+    pricePerUnit: Number(entryData.pricePerUnit || 0),
+    odometer: Number(entryData.odometer || 0),
+    distance: Number(entryData.distance || 0),
+    speedometerPrev: Number(entryData.speedometerPrev || 0),
+    speedometerCurr: Number(entryData.speedometerCurr || 0),
+    hitReserve: Boolean(entryData.hitReserve),
+    beforeReserveKm: Number(entryData.beforeReserveKm || 0),
+    afterReserveKm: Number(entryData.afterReserveKm || 0),
+  })
 
   // Update vehicle current odometer if higher (unless skipped during historical restore)
   if (!options.skipOdometerSync) {
