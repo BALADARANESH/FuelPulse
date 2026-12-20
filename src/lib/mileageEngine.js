@@ -8,41 +8,69 @@ import dayjs from 'dayjs'
  * @param {Object} vehicle - Vehicle object (optional)
  * @returns {Object} { distance, mileage, costPerKm }
  */
-export const getEntryEfficiency = (entry, prevEntry = null, vehicle = null) => {
-  if (!entry) return { distance: 0, mileage: 0, costPerKm: 0, hitReserve: false, beforeReserveKm: 0, afterReserveKm: 0, beforeReserveMileage: 0 }
+export const getEntryEfficiency = (entry, prevEntry = null, vehicle = null, prevRefuelEntry = null) => {
+  if (!entry) {
+    return {
+      distance: 0,
+      refuelSpanDistance: 0,
+      mileage: 0,
+      costPerKm: 0,
+      hitReserve: false,
+      beforeReserveKm: 0,
+      afterReserveKm: 0,
+      beforeReserveMileage: 0,
+    }
+  }
   const isElectric = entry.fuelType === 'Electric' || vehicle?.fuelType === 'Electric'
   const qty = Number(entry.quantity) || 0
   const amt = Number(entry.amountPaid) || 0
   const odo = Number(entry.odometer) || 0
+  const isRefuel = entry.fillingType !== 'no_refuel' && entry.entryMode !== 'no_refuel' && qty > 0
 
   const beforeReserveKm = Number(entry.beforeReserveKm) || 0
   const afterReserveKm = Number(entry.afterReserveKm) || 0
   const hitReserve = Boolean(entry.hitReserve || beforeReserveKm > 0 || afterReserveKm > 0)
 
-  // 1. Check explicit distance saved on the entry (or Before + After Reserve sum)
+  // 1. Check explicit incremental distance saved on the entry (or Before + After Reserve sum)
   let dist = Number(entry.distance) || 0
   if (dist <= 0 && (beforeReserveKm > 0 || afterReserveKm > 0)) {
     dist = Number((beforeReserveKm + afterReserveKm).toFixed(2))
   }
 
-  // 2. Fallback to speedometer diff or odometer difference with previous entry
+  // 2. Fallback to speedometer diff or odometer difference with immediate previous entry
   if (dist <= 0) {
-    const spPrev = Number(entry.speedometerPrev) || 0
-    const spCurr = Number(entry.speedometerCurr) || 0
-    if (spPrev > 0 && spCurr > 0 && spCurr !== spPrev) {
-      dist = Math.abs(spCurr - spPrev)
-    } else if (prevEntry) {
+    if (prevEntry) {
       const prevOdo = Number(prevEntry.odometer) || 0
       if (odo > prevOdo) dist = odo - prevOdo
-    } else if (vehicle?.initialOdometer) {
-      const initOdo = Number(vehicle.initialOdometer) || 0
-      if (odo > initOdo) dist = odo - initOdo
+    } else {
+      const spPrev = Number(entry.speedometerPrev) || 0
+      const spCurr = Number(entry.speedometerCurr) || 0
+      if (spPrev > 0 && spCurr > 0 && spCurr !== spPrev) {
+        dist = Math.abs(spCurr - spPrev)
+      } else if (vehicle?.initialOdometer) {
+        const initOdo = Number(vehicle.initialOdometer) || 0
+        if (odo > initOdo) dist = odo - initOdo
+      }
+    }
+  }
+
+  // 3. For Refuel mileage: span all kilometers since the PREVIOUS refuel (including intermediate no-refuel rides!)
+  let refuelSpanDistance = dist
+  if (isRefuel) {
+    if (prevRefuelEntry && odo > (Number(prevRefuelEntry.odometer) || 0)) {
+      refuelSpanDistance = Number((odo - Number(prevRefuelEntry.odometer)).toFixed(2))
+    } else {
+      const spPrev = Number(entry.speedometerPrev) || 0
+      const spCurr = Number(entry.speedometerCurr || odo) || 0
+      if (spPrev > 0 && spCurr > spPrev) {
+        refuelSpanDistance = Number(Math.max(dist, spCurr - spPrev).toFixed(2))
+      }
     }
   }
 
   let mileage = 0
-  if (dist > 0 && qty > 0) {
-    mileage = isElectric ? (qty / dist) * 100 : dist / qty
+  if (refuelSpanDistance > 0 && qty > 0) {
+    mileage = isElectric ? (qty / refuelSpanDistance) * 100 : refuelSpanDistance / qty
   } else if (entry.mileage && Number(entry.mileage) > 0) {
     mileage = Number(entry.mileage)
   }
@@ -52,10 +80,11 @@ export const getEntryEfficiency = (entry, prevEntry = null, vehicle = null) => {
       ? Number((beforeReserveKm / qty).toFixed(2))
       : 0
 
-  const costPerKm = dist > 0 && amt > 0 ? amt / dist : 0
+  const costPerKm = refuelSpanDistance > 0 && amt > 0 ? amt / refuelSpanDistance : 0
 
   return {
     distance: dist,
+    refuelSpanDistance,
     mileage: Number(mileage.toFixed(2)),
     costPerKm: Number(costPerKm.toFixed(2)),
     hitReserve,
@@ -190,18 +219,25 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
   let reserveEventsCount = 0
   let reserveCycleFuel = 0
 
-  // Calculate per-entry efficiency
+  // Calculate per-entry efficiency (linking refuel-to-refuel across intermediate no-refuel rides)
+  let prevRefuelEntry = null
   sorted.forEach((e, idx) => {
     const qty = Number(e.quantity) || 0
+    const isRefuel = e.fillingType !== 'no_refuel' && e.entryMode !== 'no_refuel' && qty > 0
     totalExpense += Number(e.amountPaid) || 0
     totalFuel += qty
 
     const prev = idx > 0 ? sorted[idx - 1] : null
-    const eff = getEntryEfficiency(e, prev, vehicle)
+    const eff = getEntryEfficiency(e, prev, vehicle, isRefuel ? prevRefuelEntry : null)
     e.computedDistance = eff.distance
+    e.refuelSpanDistance = eff.refuelSpanDistance
     e.calculatedMileage = eff.mileage
     e.calculatedCostPerKm = eff.costPerKm
     totalComputedDistance += eff.distance
+
+    if (isRefuel) {
+      prevRefuelEntry = e
+    }
 
     if (eff.hitReserve) {
       reserveEventsCount += 1
@@ -213,7 +249,9 @@ export const calculateMileageMetrics = (entries = [], vehicle = null) => {
 
   const minOdo = Number(sorted[0]?.odometer) || 0
   const maxOdo = Number(sorted[sorted.length - 1]?.odometer) || 0
-  const totalOdoDistance = Math.max(0, maxOdo - minOdo)
+  const initOdo = Number(vehicle?.initialOdometer) || 0
+  const baselineMinOdo = initOdo > 0 && initOdo < minOdo ? initOdo : minOdo
+  const totalOdoDistance = Math.max(0, maxOdo - baselineMinOdo)
   const effectiveTotalDistance = Math.max(totalOdoDistance, totalComputedDistance)
 
   // Full-to-Full segments

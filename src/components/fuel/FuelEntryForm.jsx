@@ -89,8 +89,9 @@ const FuelEntryForm = ({
   )
   const [reserveCalcMode, setReserveCalcMode] = useState('sum') // 'sum' | 'split'
 
-  // Collapsible optional details drawer (keeps UI fast & uncluttered)
+  // Collapsible optional details drawer + rare manual prev override toggle
   const [showMoreOptions, setShowMoreOptions] = useState(Boolean(initialData))
+  const [overridePrevOdo, setOverridePrevOdo] = useState(false)
 
   // Fuel & Meta fields
   const [calcMode, setCalcMode] = useState('amount')
@@ -118,12 +119,23 @@ const FuelEntryForm = ({
   const [uploadingReceipt, setUploadingReceipt] = useState(false)
   const [error, setError] = useState('')
 
-  // Baseline previous known odometer from selected vehicle
+  // Baseline previous known odometer from selected vehicle & latest entries
   const prevKnownOdometer = useMemo(() => {
-    return Number(activeVehicle?.currentOdometer || activeVehicle?.initialOdometer || 0)
-  }, [activeVehicle])
+    const vehicleEntries = (fuelEntries || []).filter(
+      (e) => e.vehicleId === vehicleId && e.id !== initialData?.id
+    )
+    const maxEntryOdo = vehicleEntries.reduce(
+      (max, e) => Math.max(max, Number(e.odometer) || 0),
+      0
+    )
+    return Math.max(
+      maxEntryOdo,
+      Number(activeVehicle?.currentOdometer || 0),
+      Number(activeVehicle?.initialOdometer || 0)
+    )
+  }, [activeVehicle, fuelEntries, vehicleId, initialData?.id])
 
-  // Latest refuel's speedometer reading for reference / reset
+  // Latest refuel's speedometer reading (auto-used for Refuel-to-Refuel mileage diff)
   const lastRefuelOdometer = useMemo(() => {
     if (!fuelEntries?.length || !vehicleId) return prevKnownOdometer
     const vehicleRefuels = fuelEntries
@@ -145,15 +157,24 @@ const FuelEntryForm = ({
     return Number(vehicleRefuels[0]?.odometer || prevKnownOdometer || 0)
   }, [fuelEntries, vehicleId, initialData?.id, prevKnownOdometer])
 
-  // Sync defaults when switching vehicle (only for new entries)
-  useEffect(() => {
-    if (activeVehicle && !initialData) {
-      setFuelType(activeVehicle.fuelType || 'Petrol')
-      const currentV = activeVehicle.currentOdometer || activeVehicle.initialOdometer || 0
-      setSpeedoPrev(currentV > 0 ? String(currentV) : '')
-      setOdometer(currentV > 0 ? String(currentV) : '')
+  // Auto baseline matching current mode: Refuel compares vs last Refuel (e.g. 7840); Ride/Destination compares vs last logged speedometer
+  const autoBaselineOdo = useMemo(() => {
+    if (entryMode === 'refuel') {
+      return lastRefuelOdometer || prevKnownOdometer || 0
     }
-  }, [activeVehicle, initialData])
+    return prevKnownOdometer || lastRefuelOdometer || 0
+  }, [entryMode, lastRefuelOdometer, prevKnownOdometer])
+
+  // Sync defaults when switching vehicle or mode (unless user manually overrode previous)
+  useEffect(() => {
+    if (activeVehicle && !initialData && !overridePrevOdo) {
+      setFuelType(activeVehicle.fuelType || 'Petrol')
+      setSpeedoPrev(autoBaselineOdo > 0 ? String(autoBaselineOdo) : '')
+      if (!speedoCurr) {
+        setOdometer(prevKnownOdometer > 0 ? String(prevKnownOdometer) : '')
+      }
+    }
+  }, [activeVehicle, initialData, autoBaselineOdo, prevKnownOdometer, overridePrevOdo])
 
   useEffect(() => {
     if (initialData?.distance) {
@@ -248,7 +269,7 @@ const FuelEntryForm = ({
 
   const handleSpeedoCurrChange = (val) => {
     setSpeedoCurr(val)
-    syncSpeedometerDiff(speedoPrev, val)
+    syncSpeedometerDiff(effectiveBaselinePrev, val)
   }
 
   const handleSwapSpeedo = () => {
@@ -262,7 +283,9 @@ const FuelEntryForm = ({
   const handleTripDistanceChange = (val) => {
     setTripDistanceInput(val)
     const addedKm = parseDistanceExpression(val)
-    const baseline = Number(speedoPrev || prevKnownOdometer || 0)
+    const baseline = overridePrevOdo
+      ? Number(speedoPrev || prevKnownOdometer || 0)
+      : Number(prevKnownOdometer || 0)
     const newOdo = baseline + addedKm
     setOdometer(String(newOdo))
     setSpeedoCurr(String(newOdo))
@@ -303,10 +326,15 @@ const FuelEntryForm = ({
     }
   }
 
-  // Calculated Trip Distance (zero recomputation overhead)
+  // Calculated Mileage / Refuel Cycle Diff & Incremental Step Distance
+  const effectiveBaselinePrev = useMemo(() => {
+    const manualPrev = parseFloat(speedoPrev) || 0
+    return overridePrevOdo && manualPrev > 0 ? manualPrev : autoBaselineOdo
+  }, [overridePrevOdo, speedoPrev, autoBaselineOdo])
+
   const calculatedTripKm = useMemo(() => {
     if (odoMode === 'speedometer') {
-      const p = parseFloat(speedoPrev) || 0
+      const p = effectiveBaselinePrev
       const c = parseFloat(speedoCurr) || 0
       if (p > 0 && c > 0) return Number(Math.abs(c - p).toFixed(1))
       if (c > 0 && prevKnownOdometer > 0) return Math.max(0, Number((c - prevKnownOdometer).toFixed(1)))
@@ -316,7 +344,15 @@ const FuelEntryForm = ({
     if (parsed > 0) return parsed
     const o = parseFloat(odometer) || 0
     return Math.max(0, Number((o - prevKnownOdometer).toFixed(1)))
-  }, [odoMode, speedoPrev, speedoCurr, tripDistanceInput, odometer, prevKnownOdometer])
+  }, [odoMode, effectiveBaselinePrev, speedoCurr, tripDistanceInput, odometer, prevKnownOdometer])
+
+  const incrementalStepKm = useMemo(() => {
+    const curr = parseFloat(speedoCurr || odometer) || 0
+    if (odoMode === 'speedometer' && curr > 0 && prevKnownOdometer > 0) {
+      return Math.max(0, Number((curr - prevKnownOdometer).toFixed(1)))
+    }
+    return calculatedTripKm
+  }, [odoMode, speedoCurr, odometer, prevKnownOdometer, calculatedTripKm])
 
   // Reserve handlers
   const handleToggleReserve = (enabled) => {
@@ -437,10 +473,10 @@ const FuelEntryForm = ({
     const beforeRes = hitReserve ? Math.max(0, parseFloat(beforeReserveKm) || 0) : 0
     const afterRes = hitReserve ? Math.max(0, parseFloat(afterReserveKm) || 0) : 0
     const reserveTotal = Number((beforeRes + afterRes).toFixed(1))
-    const spPrev = parseFloat(speedoPrev) || 0
+    const spPrev = effectiveBaselinePrev
     const spCurr = parseFloat(speedoCurr) || 0
 
-    let tripKm = calculatedTripKm > 0 ? calculatedTripKm : reserveTotal
+    let tripKm = incrementalStepKm > 0 ? incrementalStepKm : reserveTotal
     let finalOdo = parseFloat(odometer) || 0
 
     if (odoMode === 'speedometer' && spCurr > 0) {
@@ -766,61 +802,107 @@ const FuelEntryForm = ({
 
         {odoMode === 'speedometer' ? (
           <div className="space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-11 gap-2 items-end">
-              <div className="sm:col-span-5">
-                <div className="flex items-center justify-between">
-                  <label className="label">Previous Speedometer (km)</label>
-                  {lastRefuelOdometer > 0 && Number(speedoPrev) !== lastRefuelOdometer && (
-                    <button
-                      type="button"
-                      onClick={() => handleSpeedoPrevChange(String(lastRefuelOdometer))}
-                      className="text-[10px] font-bold text-coastal-blue hover:underline mb-1"
-                    >
-                      Last Refill ({lastRefuelOdometer})
-                    </button>
-                  )}
+            {/* Auto-Detected Previous Reading Pill Bar */}
+            <div className="px-3 py-2 rounded-xl bg-white/80 dark:bg-[#1B1826] border border-[#DFD7C4] dark:border-[#3A3650] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <span>
+                  <span className="text-[#486B8A] dark:text-coastal-sky font-medium">
+                    {entryMode === 'refuel' && lastRefuelOdometer > 0 ? 'Auto Prev Refuel: ' : 'Auto Prev Speedo: '}
+                  </span>
+                  <strong className="font-mono text-[#1E293B] dark:text-coastal-cream">
+                    {Number(effectiveBaselinePrev || 0).toLocaleString('en-IN')} km
+                  </strong>
+                </span>
+                {entryMode === 'refuel' && prevKnownOdometer > effectiveBaselinePrev && (
+                  <span className="text-[11px] text-[#8A3B22] dark:text-coastal-peach font-medium">
+                    (Latest Ride Odo: {prevKnownOdometer.toLocaleString('en-IN')} km)
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setOverridePrevOdo((v) => !v)}
+                className="text-[11px] font-bold text-coastal-blue hover:underline"
+              >
+                {overridePrevOdo ? 'Use Auto Baseline' : 'Change Prev'}
+              </button>
+            </div>
+
+            {overridePrevOdo && (
+              <div className="grid grid-cols-1 sm:grid-cols-11 gap-2 items-end">
+                <div className="sm:col-span-5">
+                  <label className="label">Manual Previous Speedometer (km)</label>
+                  <input
+                    type="number"
+                    value={speedoPrev}
+                    onChange={(e) => handleSpeedoPrevChange(e.target.value)}
+                    placeholder={autoBaselineOdo ? String(autoBaselineOdo) : 'e.g. 7840'}
+                    className="input-field font-mono font-bold"
+                  />
                 </div>
-                <input
-                  type="number"
-                  value={speedoPrev}
-                  onChange={(e) => handleSpeedoPrevChange(e.target.value)}
-                  placeholder={prevKnownOdometer ? String(prevKnownOdometer) : 'e.g. 6805'}
-                  className="input-field font-mono font-bold"
-                />
+                <div className="sm:col-span-1 flex justify-center pb-1">
+                  <button
+                    type="button"
+                    onClick={handleSwapSpeedo}
+                    title="Swap readings"
+                    className="p-2 rounded-xl bg-white dark:bg-storm-800 border border-storm-200 dark:border-storm-700 text-coastal-blue"
+                  >
+                    <ArrowLeftRight className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="sm:col-span-5 text-[11px] text-[#486B8A] dark:text-coastal-sky pb-2">
+                  Override only needed for older backdated entries.
+                </div>
               </div>
+            )}
 
-              <div className="sm:col-span-1 flex justify-center pb-1">
-                <button
-                  type="button"
-                  onClick={handleSwapSpeedo}
-                  title="Swap readings"
-                  className="p-2 rounded-xl bg-white dark:bg-storm-800 border border-storm-200 dark:border-storm-700 text-coastal-blue"
-                >
-                  <ArrowLeftRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="sm:col-span-5">
+            {/* Single Primary Input: Current Speedometer */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
                 <label className="label">
-                  {entryMode === 'no_refuel' ? 'Reached Destination Speedometer (km) *' : 'Current Speedometer (km) *'}
+                  {entryMode === 'no_refuel'
+                    ? 'Current Destination Speedometer (km) *'
+                    : 'Current Speedometer Reading (km) *'}
                 </label>
-                <input
-                  type="number"
-                  required={!hitReserve}
-                  value={speedoCurr}
-                  onChange={(e) => handleSpeedoCurrChange(e.target.value)}
-                  placeholder={prevKnownOdometer ? `e.g. ${prevKnownOdometer + 40}` : 'e.g. 6995'}
-                  className="input-field font-mono font-bold text-electric-600 dark:text-electric-400"
-                />
+                {entryMode === 'refuel' && prevKnownOdometer > 0 && !speedoCurr && (
+                  <button
+                    type="button"
+                    onClick={() => handleSpeedoCurrChange(String(prevKnownOdometer))}
+                    className="text-[11px] font-bold text-coastal-blue hover:underline mb-1"
+                  >
+                    Same ({prevKnownOdometer.toLocaleString('en-IN')} km)
+                  </button>
+                )}
               </div>
+              <input
+                type="number"
+                required={!hitReserve}
+                value={speedoCurr}
+                onChange={(e) => handleSpeedoCurrChange(e.target.value)}
+                placeholder={
+                  prevKnownOdometer > 0
+                    ? `Prev was ${prevKnownOdometer} → type current (e.g. ${prevKnownOdometer + 50})`
+                    : 'e.g. 7900'
+                }
+                className="input-field font-mono text-base font-bold text-electric-600 dark:text-electric-400"
+              />
             </div>
 
             <div className="p-2.5 rounded-xl bg-coastal-sky/20 dark:bg-coastal-blue/15 border border-coastal-sky dark:border-coastal-blue/35 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-[#225073] dark:text-coastal-sky font-semibold">
-                Difference: <span className="font-mono">|{speedoCurr || speedoPrev || 0} − {speedoPrev || 0}|</span>
+                {entryMode === 'refuel' && prevKnownOdometer > effectiveBaselinePrev ? (
+                  <>
+                    Fuel Span: <span className="font-mono">{speedoCurr || effectiveBaselinePrev} − {effectiveBaselinePrev}</span> = <strong>+{calculatedTripKm.toFixed(1)} km</strong> · New Ride: <strong>+{incrementalStepKm.toFixed(1)} km</strong>
+                  </>
+                ) : (
+                  <>
+                    Auto Difference: <span className="font-mono">|{speedoCurr || effectiveBaselinePrev || 0} − {effectiveBaselinePrev || 0}|</span>
+                  </>
+                )}
               </span>
               <span className="font-mono font-black text-emerald-700 dark:text-emerald-300">
-                +{calculatedTripKm.toFixed(1)} km · New Speedometer: {Number(odometer || speedoCurr || prevKnownOdometer).toLocaleString('en-IN')} km
+                +{calculatedTripKm.toFixed(1)} km · Speedo → {Number(odometer || speedoCurr || prevKnownOdometer).toLocaleString('en-IN')} km
               </span>
             </div>
           </div>

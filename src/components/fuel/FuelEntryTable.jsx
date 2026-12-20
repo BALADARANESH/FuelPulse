@@ -40,16 +40,22 @@ const FuelEntryTable = ({
       return dateA - dateB
     })
 
-    // Compute previous per vehicle
+    // Compute previous entry & previous actual refuel per vehicle
     const lastEntryByVehicle = {}
+    const lastRefuelByVehicle = {}
     return sortedChrono.map((e) => {
       const v = vehicleMap[e.vehicleId]
+      const qty = Number(e.quantity) || 0
+      const isRefuel = e.fillingType !== 'no_refuel' && e.entryMode !== 'no_refuel' && qty > 0
       const prev = lastEntryByVehicle[e.vehicleId] || null
-      const eff = getEntryEfficiency(e, prev, v)
+      const prevRefuel = isRefuel ? (lastRefuelByVehicle[e.vehicleId] || null) : null
+      const eff = getEntryEfficiency(e, prev, v, prevRefuel)
       lastEntryByVehicle[e.vehicleId] = e
+      if (isRefuel) lastRefuelByVehicle[e.vehicleId] = e
       return {
         ...e,
         computedDistance: eff.distance,
+        refuelSpanDistance: eff.refuelSpanDistance,
         mileage: eff.mileage,
         costPerKm: eff.costPerKm,
         hitReserve: eff.hitReserve,
@@ -242,9 +248,9 @@ const FuelEntryTable = ({
                         <span className="font-bold text-amber-500 dark:text-amber-400 font-mono text-xs">
                           {formatMileage(entry.mileage, entry.fuelType)}
                         </span>
-                        {entry.computedDistance > 0 && (
+                        {(entry.refuelSpanDistance > 0 || entry.computedDistance > 0) && (
                           <span className="block text-[10px] text-storm-500 dark:text-slate-400 font-mono">
-                            +{formatDistance(entry.computedDistance)}
+                            +{formatDistance(entry.refuelSpanDistance || entry.computedDistance)}
                           </span>
                         )}
                         {entry.hitReserve && (
